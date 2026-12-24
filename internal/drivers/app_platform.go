@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -73,7 +74,8 @@ func NewAppPlatformDriver(c *godo.Client, region string) *AppPlatformDriver {
 }
 
 // NewAppPlatformDriverWithClient creates a driver with an injected apps client (for tests).
-// regClient is nil; image-presence check is skipped.
+// regClient is nil; optional image-presence checks are skipped, but an
+// explicitly named DOCR digest still requires verified registry identity.
 func NewAppPlatformDriverWithClient(c AppPlatformClient, region string) *AppPlatformDriver {
 	return &AppPlatformDriver{client: c, region: region}
 }
@@ -107,10 +109,8 @@ func (d *AppPlatformDriver) Create(ctx context.Context, spec interfaces.Resource
 		}
 	}
 
-	if d.regClient != nil {
-		if err := verifyImageConfigPresentInDOCR(ctx, d.regClient, spec.Config); err != nil {
-			return nil, err
-		}
+	if err := verifyImageConfigPresentInDOCR(ctx, d.regClient, spec.Config); err != nil {
+		return nil, err
 	}
 
 	region, _ := spec.Config["region"].(string)
@@ -181,10 +181,8 @@ func (d *AppPlatformDriver) Update(ctx context.Context, ref interfaces.ResourceR
 		}
 	}
 
-	if d.regClient != nil {
-		if err := verifyImageConfigPresentInDOCR(ctx, d.regClient, spec.Config); err != nil {
-			return nil, err
-		}
+	if err := verifyImageConfigPresentInDOCR(ctx, d.regClient, spec.Config); err != nil {
+		return nil, err
 	}
 
 	providerID, err := d.resolveProviderID(ctx, ref)
@@ -406,6 +404,10 @@ func (d *AppPlatformDriver) resolveProviderID(ctx context.Context, ref interface
 }
 
 func (d *AppPlatformDriver) Diff(ctx context.Context, desired interfaces.ResourceSpec, current *interfaces.ResourceOutput) (*interfaces.DiffResult, error) {
+	if err := validateConfiguredAppImages(desired.Config); err != nil {
+		return nil, err
+	}
+
 	// Plan-time region validation: surface invalid App Platform region slugs
 	// (e.g. Droplet datacenter "nyc1" used where regional "nyc" is required)
 	// here, BEFORE Apply forwards the request to the DO API and gets back a
@@ -416,17 +418,23 @@ func (d *AppPlatformDriver) Diff(ctx context.Context, desired interfaces.Resourc
 		}
 	}
 
-	if d.regClient != nil {
-		if err := verifyImageConfigPresentInDOCR(ctx, d.regClient, desired.Config); err != nil {
-			return nil, err
-		}
+	if err := verifyImageConfigPresentInDOCR(ctx, d.regClient, desired.Config); err != nil {
+		return nil, err
 	}
 
 	if current == nil {
 		return &interfaces.DiffResult{NeedsUpdate: true}, nil
 	}
 	var changes []interfaces.FieldChange
-	if img, _ := desired.Config["image"].(string); img != "" {
+	if _, configured := desired.Config["image"]; configured {
+		selector, err := imageSpecFromConfig(desired.Config)
+		if err != nil {
+			return nil, err
+		}
+		img := formatImageSpec(selector)
+		if flat, ok := desired.Config["image"].(string); ok {
+			img = flat
+		}
 		curImg, _ := current.Outputs["image"].(string)
 		// Compare structurally: ParseImageRef into godo.ImageSourceSpec on
 		// both sides and compare RegistryType+Registry+Repository+Tag. Falls
@@ -525,23 +533,33 @@ func (d *AppPlatformDriver) Diff(ctx context.Context, desired interfaces.Resourc
 		}
 	}
 	if desiredJobs, ok := desired.Config["jobs"].([]any); ok {
-		if curHashes, hasKey := current.Outputs["jobs_hash"].(map[string]any); hasKey {
-			desiredHashes := componentHashesByName(desiredJobs)
-			if !hashMapsEqual(desiredHashes, curHashes) {
-				changes = append(changes, interfaces.FieldChange{
-					Path: "jobs", Old: "[hash-map]", New: "[hash-map]",
-				})
-			}
+		curHashes, hasKey := current.Outputs["jobs_hash"].(map[string]any)
+		if (hasKey && !hashMapsEqual(componentHashesByName(desiredJobs), curHashes)) ||
+			(!hasKey && componentDigestConfigured(desiredJobs)) {
+			changes = append(changes, interfaces.FieldChange{
+				Path: "jobs", Old: "[hash-map]", New: "[hash-map]",
+			})
 		}
 	}
 	if desiredWorkers, ok := desired.Config["workers"].([]any); ok {
-		if curHashes, hasKey := current.Outputs["workers_hash"].(map[string]any); hasKey {
-			desiredHashes := componentHashesByName(desiredWorkers)
-			if !hashMapsEqual(desiredHashes, curHashes) {
-				changes = append(changes, interfaces.FieldChange{
-					Path: "workers", Old: "[hash-map]", New: "[hash-map]",
-				})
-			}
+		curHashes, hasKey := current.Outputs["workers_hash"].(map[string]any)
+		if (hasKey && !hashMapsEqual(componentHashesByName(desiredWorkers), curHashes)) ||
+			(!hasKey && componentDigestConfigured(desiredWorkers)) {
+			changes = append(changes, interfaces.FieldChange{
+				Path: "workers", Old: "[hash-map]", New: "[hash-map]",
+			})
+		}
+	}
+
+	// Sidecars are represented as sibling services. Compare only their image
+	// selectors here; do not reinterpret primary-service or environment drift.
+	if desiredSidecars, ok := desired.Config["sidecars"].([]any); ok {
+		curHashes, hasKey := current.Outputs["sidecar_images_hash"].(map[string]any)
+		if (hasKey && !hashMapsEqual(sidecarImageHashesFromConfig(desiredSidecars), curHashes)) ||
+			(!hasKey && componentDigestConfigured(desiredSidecars)) {
+			changes = append(changes, interfaces.FieldChange{
+				Path: "sidecars", Old: "[hash-map]", New: "[hash-map]",
+			})
 		}
 	}
 
@@ -586,6 +604,52 @@ func componentHashesByName(comps []any) map[string]any {
 		out[name] = componentHashFromConfig(m)
 	}
 	return out
+}
+
+// Legacy outputs may lack component hashes. That cannot establish that an
+// explicitly digest-pinned component is already running the declared image.
+func componentDigestConfigured(components []any) bool {
+	for _, item := range components {
+		component, _ := item.(map[string]any)
+		if img, err := imageSpecFromConfig(component); err == nil && img.Digest != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// sidecarImageHashesFromConfig and sidecarImageHashesFromSpec compare the
+// same named selectors; the first service is the canonical primary service,
+// exactly as buildAppSpec/deriveImageFromAppSpec define it.
+func sidecarImageHashesFromConfig(components []any) map[string]any {
+	out := map[string]any{}
+	for _, item := range components {
+		component, _ := item.(map[string]any)
+		name, _ := component["name"].(string)
+		if img, err := imageSpecFromConfig(component); name != "" && err == nil {
+			out[name] = componentImageSelectorHash(img)
+		}
+	}
+	return out
+}
+
+func sidecarImageHashesFromSpec(spec *godo.AppSpec) map[string]any {
+	out := map[string]any{}
+	if spec == nil || len(spec.Services) < 2 {
+		return out
+	}
+	for _, svc := range spec.Services[1:] {
+		if svc != nil && svc.Name != "" && svc.Image != nil {
+			out[svc.Name] = componentImageSelectorHash(svc.Image)
+		}
+	}
+	return out
+}
+
+func componentImageSelectorHash(img *godo.ImageSourceSpec) string {
+	h := sha256.New()
+	appendComponentImageHash(h, img)
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 // hashMapsEqual reports whether two name→hash maps describe the same
@@ -1284,9 +1348,10 @@ func appOutput(app *godo.App) *interfaces.ResourceOutput {
 			// to state. Hashes also stabilize the structpb-round-trip:
 			// the same env_vars always hash to the same string regardless
 			// of map iteration order.
-			"env_vars_hash": serviceEnvVarsHashFromSpec(app.Spec),
-			"jobs_hash":     jobsHashFromSpec(app.Spec),
-			"workers_hash":  workersHashFromSpec(app.Spec),
+			"env_vars_hash":       serviceEnvVarsHashFromSpec(app.Spec),
+			"jobs_hash":           jobsHashFromSpec(app.Spec),
+			"workers_hash":        workersHashFromSpec(app.Spec),
+			"sidecar_images_hash": sidecarImageHashesFromSpec(app.Spec),
 			// `routes` records the first service component's public ingress
 			// paths. Stored on Outputs so Diff can add/remove routes on
 			// existing apps instead of only honoring them at Create time.
@@ -1376,15 +1441,11 @@ func activeDeploymentImageDigests(spec *godo.AppSpec) map[string]any {
 			return
 		}
 		digest := image.Digest
-		raw, ok := strings.CutPrefix(digest, "sha256:")
-		if !ok || len(raw) != sha256.Size*2 || strings.ToLower(raw) != raw {
-			return
-		}
-		if _, err := hex.DecodeString(raw); err == nil {
+		if validImageDigest(digest) {
 			components[name] = digest
 		}
 	}
-	services, workers := map[string]any{}, map[string]any{}
+	services, workers, jobs := map[string]any{}, map[string]any{}, map[string]any{}
 	for _, svc := range spec.Services {
 		if svc != nil {
 			add(services, svc.Name, svc.Image)
@@ -1394,6 +1455,14 @@ func activeDeploymentImageDigests(spec *godo.AppSpec) map[string]any {
 		if worker != nil {
 			add(workers, worker.Name, worker.Image)
 		}
+	}
+	for _, job := range spec.Jobs {
+		if job != nil {
+			add(jobs, job.Name, job.Image)
+		}
+	}
+	if len(jobs) > 0 {
+		result["jobs"] = jobs
 	}
 	if len(services) > 0 {
 		result["services"] = services
@@ -1408,7 +1477,7 @@ func componentImageRefs[T any](components []T, imageOf func(T) (string, *godo.Im
 	refs := map[string]any{}
 	for _, component := range components {
 		name, image := imageOf(component)
-		// The reconciliation formatter ignores digests and uses a placeholder
+		// The reconciliation formatter uses a placeholder
 		// for a missing DOCR namespace. Neither is evidence of an active image.
 		if name == "" || image == nil || image.Digest != "" {
 			continue
@@ -1577,7 +1646,7 @@ func serviceEnvVarsHashFromSpec(spec *godo.AppSpec) string {
 }
 
 // jobsHashFromSpec returns SHA-256 hashes per job (keyed by name) of
-// each job's env_vars + kind. Hash-only mirrors the security model of
+// each job's env_vars + kind + image selector. Hash-only mirrors the security model of
 // serviceEnvVarsHashFromSpec; jobs typically carry the same secret-
 // substituted DATABASE_URL the top-level service does, so the same
 // plaintext-leak risk applies.
@@ -1590,7 +1659,7 @@ func jobsHashFromSpec(spec *godo.AppSpec) map[string]any {
 		if j == nil || j.Name == "" {
 			continue
 		}
-		out[j.Name] = componentHash(string(j.Kind), j.Envs)
+		out[j.Name] = componentHash(string(j.Kind), j.Envs, j.Image)
 	}
 	return out
 }
@@ -1605,7 +1674,7 @@ func workersHashFromSpec(spec *godo.AppSpec) map[string]any {
 		if w == nil || w.Name == "" {
 			continue
 		}
-		out[w.Name] = componentHash("", w.Envs)
+		out[w.Name] = componentHash("", w.Envs, w.Image)
 	}
 	return out
 }
@@ -1637,11 +1706,12 @@ func envVarsHash(envs []*godo.AppVariableDefinition) string {
 }
 
 // componentHash hashes a component's kind + env_vars together so Diff
-// detects changes to either dimension on jobs/workers.
-func componentHash(kind string, envs []*godo.AppVariableDefinition) string {
+// detects changes to environment, kind or image selector on jobs/workers.
+func componentHash(kind string, envs []*godo.AppVariableDefinition, image *godo.ImageSourceSpec) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "kind=%s\x00", kind)
 	io.WriteString(h, envVarsHash(envs))
+	appendComponentImageHash(h, image)
 	return hex.EncodeToString(h.Sum(nil))
 }
 
@@ -1714,7 +1784,21 @@ func componentHashFromConfig(m map[string]any) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "kind=%s\x00", kind)
 	io.WriteString(h, envVarsHashFromConfigMap(envs))
+	if img, err := imageSpecFromConfig(m); err == nil {
+		appendComponentImageHash(h, img)
+	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// Include only the canonical image selector, never registry credentials.
+// The absence of an image retains the legacy kind+env hash.
+func appendComponentImageHash(h io.Writer, image *godo.ImageSourceSpec) {
+	if ref := formatImageSpec(image); ref != "" {
+		if canonical, err := ParseImageRef(ref); err == nil {
+			ref = formatImageSpec(canonical)
+		}
+		fmt.Fprintf(h, "\x00image=%d:%s", len(ref), ref)
+	}
 }
 
 // vpcUUIDFromSpec extracts the App's attached VPC UUID. Empty string when
@@ -1764,9 +1848,14 @@ func formatImageSpec(img *godo.ImageSourceSpec) string {
 	if img == nil || img.Repository == "" {
 		return ""
 	}
-	tag := img.Tag
-	if tag == "" {
-		tag = "latest"
+	selector := ":" + img.Tag
+	if img.Digest != "" {
+		if !validImageDigest(img.Digest) || img.Tag != "" {
+			return ""
+		}
+		selector = "@" + img.Digest
+	} else if img.Tag == "" {
+		selector = ":latest"
 	}
 	switch img.RegistryType {
 	case godo.ImageSourceSpecRegistryType_DOCR:
@@ -1781,30 +1870,30 @@ func formatImageSpec(img *godo.ImageSourceSpec) string {
 		if reg == "" {
 			reg = img.Repository
 		}
-		return fmt.Sprintf("registry.digitalocean.com/%s/%s:%s", reg, img.Repository, tag)
+		return fmt.Sprintf("registry.digitalocean.com/%s/%s%s", reg, img.Repository, selector)
 	case godo.ImageSourceSpecRegistryType_Ghcr:
 		if img.Registry == "" {
-			return fmt.Sprintf("ghcr.io/%s:%s", img.Repository, tag)
+			return fmt.Sprintf("ghcr.io/%s%s", img.Repository, selector)
 		}
-		return fmt.Sprintf("ghcr.io/%s/%s:%s", img.Registry, img.Repository, tag)
+		return fmt.Sprintf("ghcr.io/%s/%s%s", img.Registry, img.Repository, selector)
 	case godo.ImageSourceSpecRegistryType_DockerHub:
 		if img.Registry == "" {
-			return fmt.Sprintf("docker.io/%s:%s", img.Repository, tag)
+			return fmt.Sprintf("docker.io/%s%s", img.Repository, selector)
 		}
-		return fmt.Sprintf("docker.io/%s/%s:%s", img.Registry, img.Repository, tag)
+		return fmt.Sprintf("docker.io/%s/%s%s", img.Registry, img.Repository, selector)
 	default:
 		// Unknown registry type — emit a best-effort ref. ParseImageRef will
 		// likely fail on these, which means imageRefsEqual will fall back to
 		// raw string compare — still safer than emitting "".
 		if img.Registry == "" {
-			return fmt.Sprintf("%s:%s", img.Repository, tag)
+			return fmt.Sprintf("%s%s", img.Repository, selector)
 		}
-		return fmt.Sprintf("%s/%s:%s", img.Registry, img.Repository, tag)
+		return fmt.Sprintf("%s/%s%s", img.Registry, img.Repository, selector)
 	}
 }
 
 // imageRefsEqual compares two image-ref strings structurally: parses both via
-// ParseImageRef and compares RegistryType+Registry+Repository+Tag. Falls back
+// ParseImageRef and compares RegistryType+Registry+Repository+Tag+Digest. Falls back
 // to raw string equality when either side fails to parse. Two empty strings
 // are equal; an empty paired with a non-empty is unequal.
 //
@@ -1829,7 +1918,7 @@ func imageRefsEqual(a, b string) bool {
 	return aSpec.RegistryType == bSpec.RegistryType &&
 		aSpec.Registry == bSpec.Registry &&
 		aSpec.Repository == bSpec.Repository &&
-		aSpec.Tag == bSpec.Tag
+		aSpec.Tag == bSpec.Tag && aSpec.Digest == bSpec.Digest
 }
 
 // deriveExposeFromAppSpec inspects the first service component of an AppSpec
@@ -1860,7 +1949,8 @@ func deriveExposeFromAppSpec(spec *godo.AppSpec) string {
 //   - docker.io/<org>/<repo>:<tag>                       → DOCKER_HUB
 //   - <org>/<repo>:<tag>                                 → DOCKER_HUB (bare form)
 //
-// A missing tag defaults to "latest".
+// A missing selector defaults to "latest". A digest uses @sha256:<hex>
+// instead of a tag, not in addition to one.
 func ParseImageRef(imageStr string) (*godo.ImageSourceSpec, error) {
 	if imageStr == "" {
 		return nil, fmt.Errorf("image ref is empty")
@@ -1869,22 +1959,32 @@ func ParseImageRef(imageStr string) (*godo.ImageSourceSpec, error) {
 		return nil, fmt.Errorf("invalid image ref %q: whitespace is not allowed", imageStr)
 	}
 
-	// Separate tag from the path reference.
-	ref, tag, hasExplicitTag := strings.Cut(imageStr, ":")
-	if hasExplicitTag && tag == "" {
-		return nil, fmt.Errorf("invalid image ref %q: explicit tag is empty", imageStr)
-	}
-	if strings.Contains(tag, ":") {
-		return nil, fmt.Errorf("invalid image ref %q: tag must not contain ':'", imageStr)
-	}
-	if tag == "" {
-		tag = "latest"
-	}
-	if strings.ContainsAny(tag, " \t\n\r") {
-		return nil, fmt.Errorf("invalid image ref %q: tag whitespace is not allowed", imageStr)
+	// A digest selector is exclusive with a tag. Never reinterpret @sha256
+	// as part of the repository name or fall back to mutable latest.
+	ref, digest, hasDigest := strings.Cut(imageStr, "@")
+	var tag string
+	if hasDigest {
+		if !validImageDigest(digest) || strings.Contains(ref, ":") {
+			return nil, fmt.Errorf("invalid image digest selector")
+		}
+	} else {
+		var explicit bool
+		ref, tag, explicit = strings.Cut(imageStr, ":")
+		if explicit && tag == "" {
+			return nil, fmt.Errorf("invalid image ref %q: explicit tag is empty", imageStr)
+		}
+		if strings.Contains(tag, ":") {
+			return nil, fmt.Errorf("invalid image ref %q: tag must not contain ':'", imageStr)
+		}
+		if tag == "" {
+			tag = "latest"
+		}
 	}
 
 	parts := strings.Split(ref, "/")
+	if hasDigest && !validDigestImageRefParts(parts) {
+		return nil, fmt.Errorf("invalid digest image repository: use an exact supported registry/namespace/repository or Docker Hub namespace/repository")
+	}
 	for _, part := range parts {
 		if part == "" {
 			return nil, fmt.Errorf("invalid image ref %q: empty path segment", imageStr)
@@ -1905,6 +2005,7 @@ func ParseImageRef(imageStr string) (*godo.ImageSourceSpec, error) {
 			// Registry must be left empty for DOCR per DO API.
 			Repository: parts[len(parts)-1],
 			Tag:        tag,
+			Digest:     digest,
 		}, nil
 
 	case strings.HasPrefix(ref, "ghcr.io/"):
@@ -1917,6 +2018,7 @@ func ParseImageRef(imageStr string) (*godo.ImageSourceSpec, error) {
 			Registry:     parts[1],
 			Repository:   parts[len(parts)-1],
 			Tag:          tag,
+			Digest:       digest,
 		}, nil
 
 	case strings.HasPrefix(ref, "docker.io/"):
@@ -1929,6 +2031,7 @@ func ParseImageRef(imageStr string) (*godo.ImageSourceSpec, error) {
 			Registry:     parts[1],
 			Repository:   parts[len(parts)-1],
 			Tag:          tag,
+			Digest:       digest,
 		}, nil
 
 	default:
@@ -1941,13 +2044,40 @@ func ParseImageRef(imageStr string) (*godo.ImageSourceSpec, error) {
 			Registry:     parts[0],
 			Repository:   parts[len(parts)-1],
 			Tag:          tag,
+			Digest:       digest,
 		}, nil
 	}
 }
 
+// Supported App Platform digest references have exactly one namespace and
+// repository segment. The legacy tag parser is intentionally unchanged.
+// Reject unknown hosts rather than silently mapping them to Docker Hub.
+var digestImageSegmentPattern = regexp.MustCompile(`^[a-z0-9]+(([._]|__|-+)[a-z0-9]+)*$`)
+
+func validDigestImageRefParts(parts []string) bool {
+	if len(parts) == 3 {
+		switch parts[0] {
+		case "registry.digitalocean.com", "ghcr.io", "docker.io":
+			return digestImageSegmentPattern.MatchString(parts[1]) && digestImageSegmentPattern.MatchString(parts[2])
+		}
+		return false
+	}
+	return len(parts) == 2 && parts[0] != "localhost" && !strings.Contains(parts[0], ".") &&
+		digestImageSegmentPattern.MatchString(parts[0]) && digestImageSegmentPattern.MatchString(parts[1])
+}
+
+func validImageDigest(digest string) bool {
+	raw, ok := strings.CutPrefix(digest, "sha256:")
+	if !ok || len(raw) != sha256.Size*2 || strings.ToLower(raw) != raw {
+		return false
+	}
+	_, err := hex.DecodeString(raw)
+	return err == nil
+}
+
 // imageSpecFromConfig extracts an ImageSourceSpec from spec.Config["image"].
 // Accepts either a flat string (parsed by ParseImageRef) or an already-nested
-// map[string]any with keys registry_type, repository, tag, registry.
+// map[string]any with keys registry_type, repository, tag or digest, registry.
 func imageSpecFromConfig(cfg map[string]any) (*godo.ImageSourceSpec, error) {
 	var img *godo.ImageSourceSpec
 	var err error
@@ -1979,18 +2109,80 @@ func imageSpecFromMap(m map[string]any) (*godo.ImageSourceSpec, error) {
 		regType = string(godo.ImageSourceSpecRegistryType_DOCR)
 	}
 	tag, _ := m["tag"].(string)
-	if tag == "" {
+	if strings.Contains(repo, "@") || strings.Contains(tag, "@") {
+		return nil, fmt.Errorf("image map must specify a digest in the digest field, not repository or tag")
+	}
+	var digest string
+	if raw, configured := m["digest"]; configured {
+		digest, _ = raw.(string)
+		_, tagConfigured := m["tag"]
+		if !validImageDigest(digest) || tagConfigured || strings.ContainsAny(repo, ":@ \t\r\n") {
+			return nil, fmt.Errorf("invalid image map digest selector: digest must be a SHA-256 digest with no tag")
+		}
+	} else if tag == "" {
 		tag = "latest"
 	}
 	registry, _ := m["registry"].(string)
+	if digest != "" {
+		if raw, exists := m["registry_type"]; exists {
+			if _, ok := raw.(string); !ok {
+				return nil, fmt.Errorf("digest image map registry type must be a string")
+			}
+		}
+		if raw, exists := m["registry"]; exists {
+			if _, ok := raw.(string); !ok {
+				return nil, fmt.Errorf("digest image map registry must be a string")
+			}
+		}
+		if !digestImageSegmentPattern.MatchString(repo) {
+			return nil, fmt.Errorf("invalid digest image map repository")
+		}
+		switch godo.ImageSourceSpecRegistryType(regType) {
+		case godo.ImageSourceSpecRegistryType_DOCR:
+			// App Platform requires the account registry on the wire to be implicit.
+			if registry != "" {
+				return nil, fmt.Errorf("DOCR digest image map registry must be empty")
+			}
+		case godo.ImageSourceSpecRegistryType_Ghcr, godo.ImageSourceSpecRegistryType_DockerHub:
+			if !digestImageSegmentPattern.MatchString(registry) {
+				return nil, fmt.Errorf("digest image map requires an explicit supported registry namespace")
+			}
+		default:
+			return nil, fmt.Errorf("unsupported digest image map registry type")
+		}
+	}
 	registryCredentials, _ := m["registry_credentials"].(string)
 	return &godo.ImageSourceSpec{
 		RegistryType:        godo.ImageSourceSpecRegistryType(regType),
 		Registry:            registry,
 		Repository:          repo,
 		Tag:                 tag,
+		Digest:              digest,
 		RegistryCredentials: registryCredentials,
 	}, nil
+}
+
+// Config without a component image can represent a source build. But an
+// explicitly supplied image must parse, including on migration jobs, rather
+// than silently dropping the image at build-spec time.
+func validateConfiguredAppImages(cfg map[string]any) error {
+	if _, exists := cfg["image"]; exists {
+		if _, err := imageSpecFromConfig(cfg); err != nil {
+			return fmt.Errorf("app platform image config: %w", err)
+		}
+	}
+	for _, key := range []string{"jobs", "workers", "sidecars"} {
+		components, _ := cfg[key].([]any)
+		for _, item := range components {
+			component, _ := item.(map[string]any)
+			if _, exists := component["image"]; exists {
+				if _, err := imageSpecFromConfig(component); err != nil {
+					return fmt.Errorf("app platform %s image config: %w", key, err)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func applyRegistryCredentialsFromConfig(img *godo.ImageSourceSpec, cfg map[string]any) {
