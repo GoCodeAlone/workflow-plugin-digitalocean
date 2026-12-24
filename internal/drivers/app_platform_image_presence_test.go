@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/GoCodeAlone/workflow/interfaces"
@@ -277,5 +278,63 @@ func TestAppPlatformDriver_Diff_MapFormImageConfig_RejectsAbsent(t *testing.T) {
 	_, err := d.Diff(context.Background(), desired, current)
 	if !errors.Is(err, interfaces.ErrImageNotInRegistry) {
 		t.Fatalf("Diff must reject absent DOCR image in map-form config; got %v", err)
+	}
+}
+
+type digestRegistryFixture struct {
+	internalMockRegistryClient
+	manifests    []*godo.RepositoryManifest
+	manifestRepo string
+}
+
+func (m *digestRegistryFixture) ListRepositoryManifests(_ context.Context, _ string, repo string, _ *godo.ListOptions) ([]*godo.RepositoryManifest, *godo.Response, error) {
+	m.manifestRepo = repo
+	return m.manifests, &godo.Response{}, nil
+}
+func TestVerifyImageDigestPresentInDOCR(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("c", 64)
+	wrong := "sha256:" + strings.Repeat("d", 64)
+	ref := "registry.digitalocean.com/test-registry/application@" + digest
+	for _, present := range []bool{true, false} {
+		t.Run(fmt.Sprint(present), func(t *testing.T) {
+			m := &digestRegistryFixture{internalMockRegistryClient: internalMockRegistryClient{reg: &godo.Registry{Name: "test-registry"}}, manifests: []*godo.RepositoryManifest{{Digest: wrong}}}
+			if present {
+				m.manifests = append(m.manifests, &godo.RepositoryManifest{Digest: digest})
+			}
+			err := verifyImagePresentInDOCR(context.Background(), m, ref)
+			if present && err != nil {
+				t.Errorf("present immutable image rejected: %v", err)
+			}
+			if !present && !errors.Is(err, interfaces.ErrImageNotInRegistry) {
+				t.Errorf("absent digest accepted: %v", err)
+			}
+			if m.manifestRepo != "application" {
+				t.Errorf("registry lookup used wrong repository: %q", m.manifestRepo)
+			}
+		})
+	}
+}
+
+func TestDigestPreflightIncludesEveryDeclaredComponent(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("e", 64)
+	image := func(repo string) string { return "registry.digitalocean.com/test-registry/" + repo + "@" + digest }
+	for _, component := range []string{"jobs", "workers", "sidecars"} {
+		t.Run(component, func(t *testing.T) {
+			fixture := &digestRegistryFixture{internalMockRegistryClient: internalMockRegistryClient{reg: &godo.Registry{Name: "test-registry"}}, manifests: []*godo.RepositoryManifest{{Digest: digest, Repository: "app"}}}
+			cfg := map[string]any{"image": image("app"), component: []any{map[string]any{"name": "child", "image": image("missing")}}}
+			err := verifyImageConfigPresentInDOCR(t.Context(), fixture, cfg)
+			if !errors.Is(err, interfaces.ErrImageNotInRegistry) || fixture.manifestRepo != "missing" {
+				t.Fatalf("declared child digest missing but preflight did not reject: repo=%q err=%v", fixture.manifestRepo, err)
+			}
+		})
+	}
+}
+
+func TestDigestPreflightRefusesKnownWrongDOCRRegistry(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("e", 64)
+	fixture := &digestRegistryFixture{internalMockRegistryClient: internalMockRegistryClient{reg: &godo.Registry{Name: "actual-registry"}}, manifests: []*godo.RepositoryManifest{{Digest: digest, Repository: "app"}}}
+	err := verifyImageConfigPresentInDOCR(t.Context(), fixture, map[string]any{"image": "registry.digitalocean.com/wrong-registry/app@" + digest})
+	if err == nil || fixture.manifestRepo != "" {
+		t.Fatalf("wrong DOCR registry accepted: looked_up=%q err=%v", fixture.manifestRepo, err)
 	}
 }

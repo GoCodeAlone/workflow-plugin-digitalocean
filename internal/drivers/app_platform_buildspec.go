@@ -19,6 +19,9 @@ var containerSizingMap = map[string]string{
 // buildAppSpec converts a canonical config map into a fully-populated godo.AppSpec.
 // It maps every supported canonical IaC key to the corresponding DO App Platform field.
 func buildAppSpec(name string, cfg map[string]any, region string) (*godo.AppSpec, error) {
+	if err := validateConfiguredAppImages(cfg); err != nil {
+		return nil, err
+	}
 	imgSpec, err := imageSpecFromConfig(cfg)
 	if err != nil {
 		return nil, fmt.Errorf("app platform image config: %w", err)
@@ -929,8 +932,8 @@ func sidecarsFromConfig(cfg map[string]any) ([]*godo.AppServiceSpec, error) {
 			RunCommand: strFromConfig(m, "run_command", ""),
 			Envs:       envVarsFromConfig(m),
 		}
-		if imgStr := strFromConfig(m, "image", ""); imgStr != "" {
-			img, err := ParseImageRef(imgStr)
+		if _, configured := m["image"]; configured {
+			img, err := imageSpecFromConfig(m)
 			if err != nil {
 				return nil, fmt.Errorf("sidecar %q: %w", name, err)
 			}
