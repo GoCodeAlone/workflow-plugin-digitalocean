@@ -23,6 +23,10 @@ Eliminates the runtime-failure surface (sentinel-stub returning `ErrApplyV1Remov
 
 ### Added
 
+- Internal pure App Platform image-selector preparation preserves raw spec
+  bytes outside selected service/worker tag or digest fields and refuses
+  ambiguous or stale identities. No provider transport, write path, or live
+  deployment is enabled by this preparation.
 - Parent-bound `digitalocean.database_user` resources and explicit user/admin
   rotation epochs, with sensitive output routing and persisted prior-state
   recovery through the released Workflow SDK.
