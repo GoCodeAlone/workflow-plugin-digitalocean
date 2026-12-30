@@ -3,6 +3,9 @@ on:
   push:
     tags:
       - 'v*'
+concurrency:
+  group: do-plugin-release-${{ github.ref }}
+  cancel-in-progress: false
 defaults:
   run:
     shell: bash
@@ -11,55 +14,302 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      WFCTL_NO_UPDATE_CHECK: '1'
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           fetch-depth: 0
-      - name: Require release commit on protected main
+          persist-credentials: false
+      - name: Require exact signed stable release source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
         run: |
-          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
-          git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = GoCodeAlone/workflow-plugin-digitalocean
+          test "$GITHUB_EVENT_NAME" = push
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ && "$GITHUB_RUN_ID" =~ ^[1-9][0-9]*$ ]]
+          test "$GITHUB_REF" = "refs/tags/$GITHUB_REF_NAME"
+          test "$WORKFLOW_SHA" = "$GITHUB_SHA"
+          test "$WORKFLOW_REF" = "$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/tags/$GITHUB_REF_NAME"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          tree=$(git rev-parse 'HEAD^{tree}')
+          main=$(gh api --method GET "repos/$GITHUB_REPOSITORY/git/ref/heads/main")
+          tag=$(gh api --method GET "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME")
+          signed=$(gh api --method GET "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA")
+          jq -e --arg sha "$GITHUB_SHA" '.ref=="refs/heads/main" and .object.type=="commit" and .object.sha==$sha' <<< "$main" >/dev/null
+          jq -e --arg ref "$GITHUB_REF" --arg sha "$GITHUB_SHA" '.ref==$ref and .object.type=="commit" and .object.sha==$sha' <<< "$tag" >/dev/null
+          jq -e --arg sha "$GITHUB_SHA" --arg tree "$tree" '.sha==$sha and .tree.sha==$tree and .verification.verified==true' <<< "$signed" >/dev/null
+          git diff --quiet HEAD --
+          git diff --cached --quiet HEAD --
+          flags=$(git ls-files -v)
+          mapfile -t flag_rows <<< "$flags"
+          for row in "${flag_rows[@]}"; do [[ "$row" != [a-z]* && "$row" != S\ * ]] || exit 1; done
+          untracked=$(git ls-files --others)
+          test -z "$untracked"
+          [[ ! -e dist && ! -L dist && ! -e .release && ! -L .release ]]
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
-          go-version-file: go.mod
-      - uses: GoCodeAlone/setup-wfctl@bcd880980f5bbe8d192d0c20ff6279d25331f956 # v1
+          go-version: '1.27.2'
+          cache: false
+      - name: Verify exact Go compiler
+        run: test "$(go env GOVERSION)" = go1.27.2
+      - uses: GoCodeAlone/setup-wfctl@2e0915cc52dc050bd004dd2116ee151f5c243de7 # v1.3.0
         with:
           version: v0.64.3
+          install-dir: ${{ runner.temp }}/wfctl-bin
+          expected-sha256: e8cf2ddf62525f6fe82b6f4aaf73b1bdfbca5db3d68571949c645f0f9b7b519d
+          use-cache: 'false'
+          skip-update: true
       - name: Validate plugin contract for publish (pre-build)
+        run: |
+          set -euo pipefail
+          test "$(type -t wfctl)" = file
+          test "$(type -P wfctl)" = "$RUNNER_TEMP/wfctl-bin/wfctl"
+          [[ -f "$RUNNER_TEMP/wfctl-bin/wfctl" && ! -L "$RUNNER_TEMP/wfctl-bin/wfctl" ]]
+          printf '%s  %s\n' e8cf2ddf62525f6fe82b6f4aaf73b1bdfbca5db3d68571949c645f0f9b7b519d "$RUNNER_TEMP/wfctl-bin/wfctl" | sha256sum -c
+          wfctl plugin validate-contract --for-publish --tag "$GITHUB_REF_NAME" .
+      - name: Require fresh draft absence immediately before release build
         env:
-          REF_NAME: ${{ github.ref_name }}
-        run: wfctl plugin validate-contract --for-publish --tag "$REF_NAME" .
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --quiet HEAD --
+          git diff --cached --quiet HEAD --
+          flags=$(git ls-files -v)
+          mapfile -t flag_rows <<< "$flags"
+          for row in "${flag_rows[@]}"; do [[ "$row" != [a-z]* && "$row" != S\ * ]] || exit 1; done
+          untracked=$(git ls-files --others)
+          test -z "$untracked"
+          [[ ! -e dist && ! -L dist && ! -e .release && ! -L .release ]]
+          main=$(gh api --method GET "repos/$GITHUB_REPOSITORY/git/ref/heads/main")
+          tag=$(gh api --method GET "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME")
+          jq -e --arg sha "$GITHUB_SHA" '.ref=="refs/heads/main" and .object.type=="commit" and .object.sha==$sha' <<< "$main" >/dev/null
+          jq -e --arg ref "$GITHUB_REF" --arg sha "$GITHUB_SHA" '.ref==$ref and .object.type=="commit" and .object.sha==$sha' <<< "$tag" >/dev/null
+          tree=$(git rev-parse 'HEAD^{tree}')
+          signed=$(gh api --method GET "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA")
+          jq -e --arg sha "$GITHUB_SHA" --arg tree "$tree" '.sha==$sha and .tree.sha==$tree and .verification.verified==true' <<< "$signed" >/dev/null
+          census=$(gh api --method GET --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+          previous=$(jq -ce --arg tag "$GITHUB_REF_NAME" '
+            select(type=="array" and length>0 and all(.[];type=="array")) |
+            add | select(type=="array" and
+              all(.[];(.id|type=="number" and .>0 and .==floor and .<=9007199254740991) and (.tag_name|type=="string") and (.draft|type=="boolean")) and
+              ([.[].id]|unique|length)==length and all(.[];.tag_name!=$tag)) |
+            map(.id)|sort
+          ' <<< "$census")
+          if by_tag=$(gh api --method GET --include "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME" 2>/dev/null); then exit 1; fi
+          status=$(head -n 1 <<< "$by_tag")
+          [[ "$status" =~ ^HTTP/[0-9.]+\ 404($|[[:space:]]) ]] || exit 1
+          prior="$RUNNER_TEMP/do-prior-release-ids-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"
+          [[ ! -e "$prior" && ! -L "$prior" ]]
+          (set -o noclobber; printf '%s\n' "$previous" > "$prior")
       - uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7
         with:
           distribution: goreleaser
-          version: '~> v2'
+          version: 'v2.20.7'
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      # workflow#765: runtime truth-check via plugin verify-capabilities.
-      - name: Verify capabilities (runtime truth-check)
+      - name: Verify exact packaged binaries and capabilities
         run: |
-          RUNNER_ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/')
-          BIN=$(jq -r --arg arch "$RUNNER_ARCH" \
-            '[.[] | select(.type=="Binary" and .goos=="linux" and .goarch==$arch and (.name|startswith("workflow-plugin-digitalocean")))] | .[0].path // ""' \
-            dist/artifacts.json)
-          if [ -z "$BIN" ] || [ "$BIN" = "null" ]; then
-            echo "::warning::No matching linux/$RUNNER_ARCH binary in dist/artifacts.json; skipping verify-capabilities"
-            jq '.[] | {name, type, goos, goarch, path}' dist/artifacts.json
-            exit 0
-          fi
-          wfctl plugin verify-capabilities --binary "$BIN" .
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git diff --quiet HEAD --
+          git diff --cached --quiet HEAD --
+          flags=$(git ls-files -v)
+          mapfile -t flag_rows <<< "$flags"
+          for row in "${flag_rows[@]}"; do [[ "$row" != [a-z]* && "$row" != S\ * ]] || exit 1; done
+          untracked=$(git ls-files --others)
+          mapfile -t untracked_rows <<< "$untracked"
+          for row in "${untracked_rows[@]}"; do
+            [[ -z "$row" || "$row" =~ ^(dist|\.release)/[A-Za-z0-9._/-]+$ ]] || exit 1
+          done
+          [[ -d dist && ! -L dist && -d .release && ! -L .release ]]
+          test "$(realpath -- dist)" = "$(pwd -P)/dist"
+          test "$(realpath -- .release)" = "$(pwd -P)/.release"
+          unexpected=$(find dist .release ! -type d ! -type f -print)
+          test -z "$unexpected"
+          linked=$(find dist .release -type f ! -links 1 -print)
+          test -z "$linked"
+          custody="$RUNNER_TEMP/do-built-custody-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.sha256"
+          [[ ! -e "$custody" && ! -L "$custody" ]]
+          (set -o noclobber; sha256sum -- dist/artifacts.json .release/plugin.json plugin.contracts.json dist/checksums.txt > "$custody")
+          [[ -f dist/artifacts.json && -s dist/artifacts.json && ! -L dist/artifacts.json ]]
+          test "$(type -t wfctl)" = file
+          test "$(type -P wfctl)" = "$RUNNER_TEMP/wfctl-bin/wfctl"
+          printf '%s  %s\n' e8cf2ddf62525f6fe82b6f4aaf73b1bdfbca5db3d68571949c645f0f9b7b519d "$RUNNER_TEMP/wfctl-bin/wfctl" | sha256sum -c
+          id=workflow-plugin-digitalocean
+          rows=$(jq -cer --arg id "$id" '
+            if type != "array" then error("artifact inventory") else . end |
+            [.[]|select(.type=="Binary")] as $bins |
+            if ($bins|length)==4 and
+              ([$bins[]|[.goos,.goarch]|join("/")]|sort)==["darwin/amd64","darwin/arm64","linux/amd64","linux/arm64"] and
+              ([$bins[].path]|unique|length)==4 and
+              all($bins[]; .name==$id and .extra.ID==$id and
+                (.path|type=="string" and test("^dist/[A-Za-z0-9._/-]+$") and
+                 (split("/")|all(.[]; .!="" and .!="." and .!=".."))) and
+                (.path|split("/")|last)==$id)
+            then $bins[]|{path,goos,goarch} else error("exact four binary inventory") end
+          ' dist/artifacts.json)
+          mapfile -t binaries <<< "$rows"
+          test "${#binaries[@]}" = 4
+          linux=''
+          for row in "${binaries[@]}"; do
+            binary=$(jq -er '.path' <<< "$row")
+            os=$(jq -er '.goos' <<< "$row")
+            arch=$(jq -er '.goarch' <<< "$row")
+            [[ -f "$binary" && -s "$binary" && ! -L "$binary" ]]
+            test "$(realpath -- "$binary")" = "$(pwd -P)/$binary"
+            build_info=$(go version -m "$binary")
+            grep -Fxq "$binary: go1.27.2" <<< "$build_info"
+            grep -E -q "[[:space:]]build[[:space:]]+GOOS=$os$" <<< "$build_info"
+            grep -E -q "[[:space:]]build[[:space:]]+GOARCH=$arch$" <<< "$build_info"
+            if [[ "$os/$arch" == linux/amd64 ]]; then linux="$binary"; fi
+            archive="dist/$id-$os-$arch.tar.gz"
+            [[ -f "$archive" && -s "$archive" && ! -L "$archive" ]]
+            test "$(realpath -- "$archive")" = "$(pwd -P)/$archive"
+            sha256sum -- "$binary" "$archive" >> "$custody"
+            names=$(tar --gzip --list --quoting-style=escape --file "$archive")
+            metadata=$(tar --gzip --list --verbose --quoting-style=escape --file "$archive")
+            mapfile -t members <<< "$names"
+            mapfile -t records <<< "$metadata"
+            test "${#members[@]}" = 3
+            test "${#records[@]}" = 3
+            test "$(printf '%s\n' "${members[@]}" | sort)" = "$(printf '%s\n' "$id" plugin.contracts.json plugin.json | sort)"
+            for record in "${records[@]}"; do [[ "$record" == -* ]] || exit 1; done
+            for member in "$id" plugin.contracts.json plugin.json; do
+              source="$member"
+              if [[ "$member" == "$id" ]]; then source="$binary"; fi
+              if [[ "$member" == plugin.json ]]; then source=.release/plugin.json; fi
+              [[ -f "$source" && -s "$source" && ! -L "$source" ]]
+              expected=$(sha256sum "$source")
+              archived=$(tar --gzip --extract --to-stdout --file "$archive" -- "$member" | sha256sum)
+              test "${expected%% *}" = "${archived%% *}"
+            done
+          done
+          test -n "$linux"
+          wfctl plugin verify-capabilities --binary "$linux" .
       - name: Verify shipped plugin.json carries tag (post-build)
-        env:
-          REF_NAME: ${{ github.ref_name }}
         run: |
-          if [ -f .release/plugin.json ]; then
-            wfctl plugin validate-contract --for-publish --tag "$REF_NAME" --release-dir .release .
-          else
-            wfctl plugin validate-contract --for-publish --tag "$REF_NAME" --release-dir . .
-          fi
-      - name: Publish release (was draft during asset upload)
+          set -euo pipefail
+          [[ -f .release/plugin.json && -s .release/plugin.json && ! -L .release/plugin.json ]]
+          test "$(realpath -- .release/plugin.json)" = "$(pwd -P)/.release/plugin.json"
+          expected=$(mktemp "$RUNNER_TEMP/do-manifest.XXXXXX")
+          trap 'rm -f -- "$expected"' EXIT
+          git show HEAD:plugin.json | sed -e 's/"version": ".*"/"version": "'"${GITHUB_REF_NAME#v}"'"/' -e 's|/releases/download/v[^/]*/|/releases/download/'"$GITHUB_REF_NAME"'/|g' > "$expected"
+          cmp -s "$expected" .release/plugin.json
+          wfctl plugin validate-contract --for-publish --tag "$GITHUB_REF_NAME" --release-dir .release .
+      - name: Capture exact draft asset custody
         env:
-          GITHUB_TOKEN: ${{ github.token }}
-          REF_NAME: ${{ github.ref_name }}
-        run: gh release edit "$REF_NAME" --draft=false --repo "$GITHUB_REPOSITORY"
+          GH_TOKEN: ${{ github.token }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          WORKFLOW_REF: ${{ github.workflow_ref }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$WORKFLOW_SHA" = "$GITHUB_SHA"
+          test "$WORKFLOW_REF" = "$GITHUB_REPOSITORY/.github/workflows/release.yml@refs/tags/$GITHUB_REF_NAME"
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$GITHUB_REF" == "refs/tags/$GITHUB_REF_NAME" ]]
+          names=(checksums.txt)
+          for os in darwin linux; do
+            for arch in amd64 arm64; do names+=("workflow-plugin-digitalocean-$os-$arch.tar.gz"); done
+          done
+          expected=$(
+            for name in "${names[@]}"; do
+              file="dist/$name"
+              [[ -f "$file" && -s "$file" && ! -L "$file" ]] || exit 1
+              test "$(realpath -- "$file")" = "$(pwd -P)/$file" || exit 1
+              size=$(wc -c < "$file") || exit 1
+              hash=$(sha256sum "$file") || exit 1
+              hash=${hash%% *}
+              [[ "$size" =~ ^[1-9][0-9]*$ && "$hash" =~ ^[0-9a-f]{64}$ ]] || exit 1
+              if [[ "$name" != checksums.txt ]]; then grep -Fxq "$hash  $name" dist/checksums.txt || exit 1; fi
+              jq -cn --arg name "$name" --arg digest "sha256:$hash" --argjson size "$size" '{name:$name,digest:$digest,size:$size}' || exit 1
+            done | jq -cs 'sort_by(.name)'
+          )
+          mapfile -t records < dist/checksums.txt
+          test "${#records[@]}" = 4
+          test "$(wc -l < dist/checksums.txt)" = 4
+          test "$(jq length <<< "$expected")" = 5
+          tag=$(gh api --method GET "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME")
+          jq -e --arg ref "$GITHUB_REF" --arg sha "$GITHUB_SHA" '.ref==$ref and .object.type=="commit" and .object.sha==$sha' <<< "$tag" >/dev/null
+          prior="$RUNNER_TEMP/do-prior-release-ids-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.json"
+          [[ -f "$prior" && ! -L "$prior" ]]
+          previous=$(cat -- "$prior")
+          jq -e 'type=="array" and (unique|length)==length and all(.[];type=="number" and .>0 and .==floor and .<=9007199254740991)' <<< "$previous" >/dev/null
+          census=$(gh api --method GET --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+          draft=$(jq -ce --arg tag "$GITHUB_REF_NAME" --argjson previous "$previous" '
+            select(type=="array" and length>0 and all(.[];type=="array")) |
+            add | select(type=="array" and
+              all(.[];(.id|type=="number" and .>0 and .==floor and .<=9007199254740991) and (.tag_name|type=="string") and (.draft|type=="boolean")) and
+              ([.[].id]|unique|length)==length) |
+            select((map(.id)|sort)==(($previous+[.[]|select(.tag_name==$tag)|.id])|sort)) |
+            map(select(.tag_name==$tag)) | select(length==1) | .[0] |
+            select(.draft==true and .prerelease==false and .immutable==false and
+              (.id as $id|$previous|index($id)==null))
+          ' <<< "$census")
+          draft_id=$(jq -er '.id' <<< "$draft")
+          by_id=$(gh api --method GET "repos/$GITHUB_REPOSITORY/releases/$draft_id")
+          assets=$(gh api --method GET "repos/$GITHUB_REPOSITORY/releases/$draft_id/assets?per_page=100&page=1")
+          projected=$(jq -ce --argjson expected "$expected" '
+            select(type=="array" and length==5 and ([.[].id]|unique|length)==5 and
+              all(.[]; .state=="uploaded" and (.id|type=="number" and .>0 and .==floor))) |
+            sort_by(.name)|select(map({name,size,digest})==$expected)|map({id,name,size,digest,state})
+          ' <<< "$assets")
+          for metadata in "$draft" "$by_id"; do
+            jq -e --argjson id "$draft_id" --arg tag "$GITHUB_REF_NAME" --argjson actual "$projected" '
+              .id==$id and .tag_name==$tag and .draft==true and .prerelease==false and .immutable==false and
+              (.assets|sort_by(.name)|map({id,name,size,digest,state}))==$actual
+            ' <<< "$metadata" >/dev/null
+          done
+          main=$(gh api --method GET "repos/$GITHUB_REPOSITORY/git/ref/heads/main")
+          tag=$(gh api --method GET "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME")
+          jq -e --arg sha "$GITHUB_SHA" '.ref=="refs/heads/main" and .object.type=="commit" and .object.sha==$sha' <<< "$main" >/dev/null
+          jq -e --arg ref "$GITHUB_REF" --arg sha "$GITHUB_SHA" '.ref==$ref and .object.type=="commit" and .object.sha==$sha' <<< "$tag" >/dev/null
+          tree=$(git rev-parse 'HEAD^{tree}')
+          signed=$(gh api --method GET "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA")
+          jq -e --arg sha "$GITHUB_SHA" --arg tree "$tree" '.sha==$sha and .tree.sha==$tree and .verification.verified==true' <<< "$signed" >/dev/null
+          git diff --quiet HEAD --
+          git diff --cached --quiet HEAD --
+          flags=$(git ls-files -v)
+          mapfile -t flag_rows <<< "$flags"
+          for row in "${flag_rows[@]}"; do [[ "$row" != [a-z]* && "$row" != S\ * ]] || exit 1; done
+          untracked=$(git ls-files --others)
+          mapfile -t untracked_rows <<< "$untracked"
+          for row in "${untracked_rows[@]}"; do
+            [[ -z "$row" || "$row" =~ ^(dist|\.release)/[A-Za-z0-9._/-]+$ ]] || exit 1
+          done
+          [[ -d dist && ! -L dist && -d .release && ! -L .release ]]
+          test "$(realpath -- dist)" = "$(pwd -P)/dist"
+          test "$(realpath -- .release)" = "$(pwd -P)/.release"
+          unexpected=$(find dist .release ! -type d ! -type f -print)
+          test -z "$unexpected"
+          linked=$(find dist .release -type f ! -links 1 -print)
+          test -z "$linked"
+          custody="$RUNNER_TEMP/do-built-custody-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT.sha256"
+          [[ -f "$custody" && ! -L "$custody" ]]
+          test "$(wc -l < "$custody")" = 12
+          sha256sum --strict --check "$custody"
+          expected_manifest=$(mktemp "$RUNNER_TEMP/do-final-manifest.XXXXXX")
+          trap 'rm -f -- "$expected_manifest"' EXIT
+          git show HEAD:plugin.json | sed -e 's/"version": ".*"/"version": "'"${GITHUB_REF_NAME#v}"'"/' -e 's|/releases/download/v[^/]*/|/releases/download/'"$GITHUB_REF_NAME"'/|g' > "$expected_manifest"
+          cmp -s "$expected_manifest" .release/plugin.json
+          workflow_blob=$(git hash-object --no-filters .github/workflows/release.yml)
+          receipt_dir="$RUNNER_TEMP/do-draft-receipt-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          [[ ! -e "$receipt_dir" && ! -L "$receipt_dir" ]]
+          mkdir -m 700 "$receipt_dir"
+          jq -cn --arg repo "$GITHUB_REPOSITORY" --arg tag "$GITHUB_REF_NAME" --arg commit "$GITHUB_SHA" --arg tree "$tree" --arg workflow_blob "$workflow_blob" --arg workflow_ref "$WORKFLOW_REF" --argjson run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" --argjson draft_id "$draft_id" --argjson assets "$projected" '{schema:"do-plugin-draft-custody.v1",repository:$repo,tag:$tag,commit:$commit,tree:$tree,workflow_blob:$workflow_blob,workflow_ref:$workflow_ref,run:$run,attempt:$attempt,draft_id:$draft_id,assets:$assets}' > "$receipt_dir/receipt.json"
+          cp -- dist/checksums.txt "$receipt_dir/checksums.txt"
+      - name: Upload exact draft custody receipt
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: do-draft-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/do-draft-receipt-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: error
+          retention-days: 3

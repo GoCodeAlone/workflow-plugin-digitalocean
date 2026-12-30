@@ -36,7 +36,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - run: GOWORK=off go vet ./...
-      - name: Enforce credential-free public workflows and exact check contract
+      - name: Enforce credential-free public workflows and draft custody contract
         run: |
           ./.github/workflows/scripts/check-public-workflow-policy.sh
           ./.github/workflows/scripts/test-public-workflow-policy.sh

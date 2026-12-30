@@ -88,8 +88,24 @@ grep -Fq -- '.type == "creation"' "${protection_verifier}"
 grep -Fq -- '.type == "update"' "${protection_verifier}"
 grep -Fq -- '.type == "deletion"' "${protection_verifier}"
 grep -Fq -- '.actor_type == "OrganizationAdmin"' "${protection_verifier}"
-grep -Fq -- 'git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main' "${repo_root}/.github/workflows/release.yml"
-grep -Fq -- 'git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main' "${repo_root}/.github/workflows/release.yml"
+release_workflow="${repo_root}/.github/workflows/release.yml"
+for required_release_custody in \
+  'gh api --method GET "repos/$GITHUB_REPOSITORY/git/ref/heads/main"' \
+  'gh api --method GET "repos/$GITHUB_REPOSITORY/git/ref/tags/$GITHUB_REF_NAME"' \
+  'gh api --method GET "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA"' \
+  '.object.sha==$sha' \
+  '.verification.verified==true' \
+  'gh api --method GET --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100"' \
+  'gh api --method GET --include "repos/$GITHUB_REPOSITORY/releases/tags/$GITHUB_REF_NAME"' \
+  '404($|[[:space:]])' \
+  '.draft==true' \
+  'sha256sum --strict --check "$custody"'; do
+  grep -Fq -- "${required_release_custody}" "${release_workflow}"
+done
+if rg -n -- 'gh release (edit|create)|--draft=false' "${release_workflow}"; then
+  echo "draft custody workflow retains automatic publication authority" >&2
+  exit 1
+fi
 if rg -n --pcre2 --max-depth 1 --glob '*.yml' --glob '*.yaml' \
   'repo_dispatch_token|notify-workflow-registry|peter-evans/repository-dispatch|secrets(?:\.(?!GITHUB_TOKEN\b)|\[)' \
   "${repo_root}/.github/workflows" || \
@@ -988,6 +1004,12 @@ assert_exact_mutation_rejected() {
   cp "${workflow}" "${mutation_backup}"
   sed -i.bak -e "${sed_expression}" "${workflow}"
   rm -f "${workflow}.bak"
+  if cmp -s "${mutation_backup}" "${workflow}"; then
+    cp "${mutation_backup}" "${workflow}"
+    mutated_workflow=""
+    echo "exact workflow mutation did not change bytes: ${label}" >&2
+    exit 1
+  fi
   set +e
   local output
   output="$("${checker_binary}" 2>&1)"
@@ -1015,9 +1037,19 @@ assert_exact_mutation_rejected \
   's/--strict-contracts/--strict-contracts ./g' \
   "unreviewed exact statement containing wfctl"
 assert_exact_mutation_rejected \
-  "GitHub release arguments" \
+  "release complete census arguments" \
   "${repo_root}/.github/workflows/release.yml" \
-  's/--draft=false/--draft=true/' \
+  's/--paginate --slurp/--paginate/g' \
+  "unreviewed exact statement containing gh"
+assert_exact_mutation_rejected \
+  "release draft identity gate changed" \
+  "${repo_root}/.github/workflows/release.yml" \
+  's/\.draft==true/.draft==false/g' \
+  "unreviewed exact statement containing jq"
+assert_exact_mutation_rejected \
+  "release automatic publication added" \
+  "${repo_root}/.github/workflows/release.yml" \
+  $'s/          set -euo pipefail/          set -euo pipefail\\\n          gh release edit "$GITHUB_REF_NAME" --draft=false/' \
   "unreviewed exact statement containing gh"
 assert_exact_mutation_rejected \
   "candidate fixed GitHub origin" \
@@ -1035,14 +1067,14 @@ assert_exact_mutation_rejected \
   's/find candidate -type l/find candidate -type f/' \
   "uses unreviewed exact action actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5"
 assert_exact_mutation_rejected \
-  "release ancestry command removed" \
+  "release exact main read removed" \
   "${repo_root}/.github/workflows/release.yml" \
-  '/git merge-base --is-ancestor/d' \
+  '/main=$(gh api --method GET/d' \
   "uses unreviewed exact action actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5"
 assert_exact_mutation_rejected \
-  "release ancestry ref changed" \
+  "release exact main ref changed" \
   "${repo_root}/.github/workflows/release.yml" \
-  's|refs/remotes/origin/main|refs/remotes/origin/release|g' \
+  's|git/ref/heads/main|git/ref/heads/release|g' \
   "uses unreviewed exact action actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5"
 assert_exact_mutation_rejected \
   "sed target" \
@@ -1097,17 +1129,17 @@ assert_exact_mutation_rejected \
 assert_exact_mutation_rejected \
   "tag push repository secret" \
   "${repo_root}/.github/workflows/release.yml" \
-  's/REF_NAME: \${{ github.ref_name }}/REF_NAME: ${{ github.ref_name }}\n          PRIVATE_TOKEN: ${{ secrets.RELEASES_TOKEN }}/' \
+  's/GH_TOKEN: \${{ github.token }}/GH_TOKEN: ${{ github.token }}\n          PRIVATE_TOKEN: ${{ secrets.RELEASES_TOKEN }}/' \
   "public workflow references forbidden repository secret RELEASES_TOKEN"
 assert_exact_mutation_rejected \
   "push cloud secret" \
   "${repo_root}/.github/workflows/release.yml" \
-  's/REF_NAME: \${{ github.ref_name }}/REF_NAME: ${{ github.ref_name }}\n          CLOUD_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}/' \
+  's/GH_TOKEN: \${{ github.token }}/GH_TOKEN: ${{ github.token }}\n          CLOUD_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}/' \
   "references known cloud secret DIGITALOCEAN_TOKEN"
 assert_exact_mutation_rejected \
   "release tag shell interpolation" \
   "${repo_root}/.github/workflows/release.yml" \
-  's/gh release edit "\$REF_NAME"/gh release edit ${{ github.ref_name }}/' \
+  's|git/ref/tags/\$GITHUB_REF_NAME|git/ref/tags/${{ github.ref_name }}|g' \
   "executes unreviewed exact statement containing gh"
 
 for action_mutation in \
