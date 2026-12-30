@@ -32,38 +32,6 @@
     "state": "active"
   },
   {
-    "path": ".github/workflows/release.yml",
-    "uses": "GoCodeAlone/setup-wfctl@bcd880980f5bbe8d192d0c20ff6279d25331f956",
-    "nodeSHA256": "3e5cbc2bc14eefe54d00005483246362bda6b9987c3b1713d37e5c2da4e18dbf",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed immutable action node and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "uses": "actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
-    "nodeSHA256": "e791bd1b96e7e25083de0122264bb45e4fb5ac5bde0c346d99a1f813370923d4",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed immutable action node and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "uses": "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff",
-    "nodeSHA256": "63e1fbea8394f4452eca79cb20922e0b2b95957668000216016ece59a792c060",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed immutable action node and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "uses": "goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94",
-    "nodeSHA256": "e5e477318c53fd26f9730d1dd44ad050447fc601d831dd95e16cf327ed11e980",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed immutable action node and inherited execution context.",
-    "state": "active"
-  },
-  {
     "path": ".github/workflows/public-workflow-policy.yml",
     "uses": "actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
     "nodeSHA256": "8ddc920b847e5e03515a92d8be49290bd9039f458fffcdeea7ad0a30f48e15dc",
@@ -80,60 +48,12 @@
     "rationale": "Exact selected policy Go setup."
   },
   {
-    "path": ".github/workflows/ci.yml",
-    "uses": "GoCodeAlone/setup-wfctl@bcd880980f5bbe8d192d0c20ff6279d25331f956",
-    "nodeSHA256": "2e0ab657507095c018435a0da34a76ffffd3ca15eb3ceff7c2b17e13ebbb9383",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed immutable action node and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "uses": "GoCodeAlone/setup-wfctl@bcd880980f5bbe8d192d0c20ff6279d25331f956",
-    "nodeSHA256": "50a4a8d5a662beda4b4b57507d7342495a175dd663e5c1e247961dcbb5d83bee",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed immutable action node and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "uses": "actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
-    "nodeSHA256": "72a9f885834e7e7cfc170d24954ed15b9c11a222760a6b919510993561321f03",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed immutable action node and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "uses": "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff",
-    "nodeSHA256": "5f52e8bc5d4f74ac39c486b8605c4e16db070ea05934d4d741f739f34e43394a",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed immutable action node and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "uses": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02",
-    "nodeSHA256": "0fe822ed8559961639e22a7249495326099fd0c0302ee96b5ecdf0e6434d6385",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed immutable action node and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "nodeSHA256": "558cd5abea492ec06d260cfe3bbd499e0a6b994bbf2d5377fdaa685f3fca5f8e",
-    "path": ".github/workflows/ci.yml",
-    "rationale": "Exact reviewed complete public bootstrap receipt export; no credentials or control writes.",
-    "state": "active",
-    "uses": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
-  },
-  {
     "path": ".github/workflows/release.yml",
     "uses": "GoCodeAlone/setup-wfctl@2e0915cc52dc050bd004dd2116ee151f5c243de7",
     "nodeSHA256": "7dc6e3b01e8d7e70255c2f353259315d44c9101a1fe8bcd41ac3ebf333194614",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -141,7 +61,7 @@
     "nodeSHA256": "994f5625e52162b60d0e89232a37965da65f4c181ad63c58e9dea4af808f08c0",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -149,7 +69,7 @@
     "nodeSHA256": "9373563a8780517272f3cc4c9c6e9d0ae9e0bfc5d38236534a868841e90f7859",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -157,7 +77,7 @@
     "nodeSHA256": "844917da0fc3f89f9d7b47a7039bdd7eb0df75a9208133b7bbdddc14fc9ec17c",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -165,7 +85,7 @@
     "nodeSHA256": "9d8c85fef954914546b985bca25b5b34c23e47f976f9cd75591c715467187c13",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -173,7 +93,7 @@
     "nodeSHA256": "2e0ab657507095c018435a0da34a76ffffd3ca15eb3ceff7c2b17e13ebbb9383",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -181,7 +101,7 @@
     "nodeSHA256": "50a4a8d5a662beda4b4b57507d7342495a175dd663e5c1e247961dcbb5d83bee",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -189,7 +109,7 @@
     "nodeSHA256": "72a9f885834e7e7cfc170d24954ed15b9c11a222760a6b919510993561321f03",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -197,7 +117,7 @@
     "nodeSHA256": "5f52e8bc5d4f74ac39c486b8605c4e16db070ea05934d4d741f739f34e43394a",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -205,14 +125,14 @@
     "nodeSHA256": "0fe822ed8559961639e22a7249495326099fd0c0302ee96b5ecdf0e6434d6385",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "nodeSHA256": "558cd5abea492ec06d260cfe3bbd499e0a6b994bbf2d5377fdaa685f3fca5f8e",
     "path": ".github/workflows/ci.yml",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged",
+    "state": "active",
     "uses": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
   }
 ]

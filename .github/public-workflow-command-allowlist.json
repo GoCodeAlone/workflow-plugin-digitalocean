@@ -368,134 +368,6 @@
     "state": "active"
   },
   {
-    "path": ".github/workflows/release.yml",
-    "command": "$assignment",
-    "statementSHA256": "12b71cfec1d7d8e6a30d063cfe824be5031d6c0f48b84c6f825745283dc88a67",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed $assignment statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "command": "$assignment",
-    "statementSHA256": "910883cf7b2a3bca13cc72327145028019076951bb0148425f4e7cf9ebb583f2",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed $assignment statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "command": "[",
-    "statementSHA256": "06802d0b2f444147527af32f42b5de886ebfe767c6a1ea30c4e6e7683469f75f",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed builtin statement and complete workflow context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "command": "[",
-    "statementSHA256": "483a2b1e8cb4898a51c519ff9a454d60168919b020b438380f8fd841afa12250",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed builtin statement and complete workflow context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "command": "echo",
-    "statementSHA256": "06802d0b2f444147527af32f42b5de886ebfe767c6a1ea30c4e6e7683469f75f",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed echo statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "command": "exit",
-    "statementSHA256": "06802d0b2f444147527af32f42b5de886ebfe767c6a1ea30c4e6e7683469f75f",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed builtin statement and complete workflow context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "command": "gh",
-    "statementSHA256": "9c9f36435e87ec26d9b5e08b27d7d5eb8b722b2749a7ee984f985b1d26d447a2",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed gh statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "command": "jq",
-    "statementSHA256": "06802d0b2f444147527af32f42b5de886ebfe767c6a1ea30c4e6e7683469f75f",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed jq statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "command": "jq",
-    "statementSHA256": "910883cf7b2a3bca13cc72327145028019076951bb0148425f4e7cf9ebb583f2",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed jq statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "command": "sed",
-    "statementSHA256": "12b71cfec1d7d8e6a30d063cfe824be5031d6c0f48b84c6f825745283dc88a67",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed sed statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "command": "uname",
-    "statementSHA256": "12b71cfec1d7d8e6a30d063cfe824be5031d6c0f48b84c6f825745283dc88a67",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed uname statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "command": "wfctl",
-    "statementSHA256": "483a2b1e8cb4898a51c519ff9a454d60168919b020b438380f8fd841afa12250",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed wfctl statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "command": "wfctl",
-    "statementSHA256": "f582015433d8275337b49e162ac0b0fe76b86363a68e42ebe73814b38e4dc789",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed wfctl statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "command": "wfctl",
-    "statementSHA256": "e7caa91226208c3bfb8e107a01582d645ef79eff3ceefa7b79eb10c7158c35c4",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Exact reviewed wfctl statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "command": "git",
-    "statementSHA256": "8a8dea32ba85ab1140409e072bba02f7ffe5e2499bd98785e9d9787a36a2c016",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Fetch only the protected main ref before releasing a tagged commit.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/release.yml",
-    "command": "git",
-    "statementSHA256": "fa57beadffd02d8f90409c161a2d5efc056b0c9cff3e07809dbd8a5d306e1d1a",
-    "contextSHA256": "50ddd8592c22d83996429e9a303b9676bf747f1742687c81f5320d9a371b467e",
-    "rationale": "Require the exact tag commit to be contained in protected main.",
-    "state": "active"
-  },
-  {
     "path": ".github/workflows/public-workflow-policy.yml",
     "command": "$assignment",
     "statementSHA256": "6e78bfd0781f308df8a82c819888f28647df16892ba5a7cef1571b725e102383",
@@ -704,188 +576,12 @@
     "rationale": "Fail closed on any candidate symlink."
   },
   {
-    "path": ".github/workflows/ci.yml",
-    "command": "$assignment",
-    "statementSHA256": "cce7b2dcf90f57e6c0debcae2ec8f47163c98bb92c8897577af9633e6091549b",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed $assignment statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "check-public-workflow-policy.sh",
-    "statementSHA256": "059267b9a877a8957428b61e6450583c9962076265d2e5021c62503cbaaa80cd",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed check-public-workflow-policy.sh statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "cp",
-    "statementSHA256": "0d014a1d348020afc447050504e37ef90fff840616f0bd14bbe55fa8691ff82c",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed cp statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "cp",
-    "statementSHA256": "f24c02e0a37916516a87e3adb67605ee89a9829472e4b8c1ea728f5e6b30fc13",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed cp statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "echo",
-    "statementSHA256": "3fd6aea73eb83ad70cab82347f03c893206cc7f8b8f70e4649aa8270d2c054c9",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed echo statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "exit",
-    "statementSHA256": "3fd6aea73eb83ad70cab82347f03c893206cc7f8b8f70e4649aa8270d2c054c9",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed builtin statement and complete workflow context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "go",
-    "statementSHA256": "4b2eb9bc1a70c92294c2a9f9ff2429166f819eec67e05a3db30b46dfc3ea08de",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed go statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "go",
-    "statementSHA256": "f9f85ad974896d0638b921502dcc30e4a553f92830be8bdc9914a8959bf142ee",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed go statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "mktemp",
-    "statementSHA256": "cce7b2dcf90f57e6c0debcae2ec8f47163c98bb92c8897577af9633e6091549b",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed mktemp statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "rm",
-    "statementSHA256": "3da3a2022e982564e297bf3d72804a5c1681565348f74bd7aa037e6b0270d972",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed rm statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "rm",
-    "statementSHA256": "55776ebdb126dba0c3b4ff10113a6308b3322726b60c7ad3d327eed567a58c5c",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed rm statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "rm",
-    "statementSHA256": "abca00ffde9ce2b84108aa4b5161a54703373b74d9cd4d64625103d19db1b800",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed rm statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "sed",
-    "statementSHA256": "3da3a2022e982564e297bf3d72804a5c1681565348f74bd7aa037e6b0270d972",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed sed statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "sed",
-    "statementSHA256": "55776ebdb126dba0c3b4ff10113a6308b3322726b60c7ad3d327eed567a58c5c",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed sed statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "test",
-    "statementSHA256": "3fd6aea73eb83ad70cab82347f03c893206cc7f8b8f70e4649aa8270d2c054c9",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed builtin statement and complete workflow context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "test-public-workflow-policy.sh",
-    "statementSHA256": "c133baf851f841a2a19da61077e346d5f5d6d7640e23b310a3c11f8307370a2a",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed test-public-workflow-policy.sh statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "wfctl",
-    "statementSHA256": "10a8deeda60dd3240448a5f198fa8b22207e27f405c1bc21fd9178b8d27b94bf",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed wfctl statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "wfctl",
-    "statementSHA256": "67815ba97241cf4f93fa278d1412e0fae91e87afc65f43fe52d211243a2bb95e",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed wfctl statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "path": ".github/workflows/ci.yml",
-    "command": "wfctl",
-    "statementSHA256": "95886645768adfe207686bd3667365dff6bcdd9a4fdf24a4365b54afaf9fbd75",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "rationale": "Exact reviewed Go1.27.2 CI context; Exact reviewed wfctl statement and inherited execution context.",
-    "state": "active"
-  },
-  {
-    "command": "sha256sum",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "path": ".github/workflows/ci.yml",
-    "rationale": "Exact reviewed complete public bootstrap receipt export; no credentials or control writes.",
-    "state": "active",
-    "statementSHA256": "4f06eb1ddb17ddafb81b73107604ea4a5ea4b4d3d19d6f0e69bb717e0ab987da"
-  },
-  {
-    "command": "cat",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "path": ".github/workflows/ci.yml",
-    "rationale": "Exact reviewed complete public bootstrap receipt export; no credentials or control writes.",
-    "state": "active",
-    "statementSHA256": "e739d35965f92ee7d73a7ea8855c5947a8b61d88ad546726d7fc098a7fe75a40"
-  },
-  {
-    "command": "require-policy-rg.sh",
-    "contextSHA256": "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545",
-    "path": ".github/workflows/ci.yml",
-    "rationale": "Exact reviewed real policy-fixture search dependency helper; no credentials or control writes.",
-    "state": "active",
-    "statementSHA256": "442c424de88bbb38ed77925066ff227894ddc02632bf84a98b2c730105434da4"
-  },
-  {
     "path": ".github/workflows/release.yml",
     "command": "$statement",
     "statementSHA256": "1a03d4afb55a249a7a8e6d230ff0b1f33775cb63c7a6b0e91c9c576380bac1af",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -893,7 +589,7 @@
     "statementSHA256": "2811aab99d6248e74f6e6fa49d23b7e8b230376c9a2fe449411099e2a3b33772",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -901,7 +597,7 @@
     "statementSHA256": "391b82f882c7cca2bf11d5356c2da09a707037f99bb48b47c8953508f268b5e0",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -909,7 +605,7 @@
     "statementSHA256": "6f7a6e682700cfe876b1e473acd67c27a71b86011dc4d3b7d2a6a30964f6ffaf",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -917,7 +613,7 @@
     "statementSHA256": "94361114963beadccf759104685d5340ead90474ed9c532967406b894ee830f1",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -925,7 +621,7 @@
     "statementSHA256": "a2bb0698f92407ba9bc4b4415c5446f1e036d343e31a923f4cea07381e21db01",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -933,7 +629,7 @@
     "statementSHA256": "b1a608ddac36a98cfcbc5faf1e90ea5ce32ffb8be86cfede4bdd7d06061ab22d",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -941,7 +637,7 @@
     "statementSHA256": "bcc04cce5b217893594d627b9d9d85e22084dfee0313cf2b241c369233b4eff4",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -949,7 +645,7 @@
     "statementSHA256": "c14f9c6b5d903d288d2f8cc82d8d54dc450a415a360e4fbcaf67cf9306117868",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -957,7 +653,7 @@
     "statementSHA256": "c256b5dd3b3f972494ec0db10812473135d92b6b552072709976fdaebca53e29",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -965,7 +661,7 @@
     "statementSHA256": "d6ae7730a06b17386e4f4db1994e289f4d19d83782fd28d4500bf81543fb8799",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -973,7 +669,7 @@
     "statementSHA256": "f2f2bb95442154deb406ce9ebee36a3e5c217bd6bb72fb94ebbd3569e9598d68",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -981,7 +677,7 @@
     "statementSHA256": "fff9e91e1983d3befdb04f8ed531c56d7ffe191313acd1b2f2e462406d231678",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -989,7 +685,7 @@
     "statementSHA256": "e079a28b94f422b89a6b8f420cb2fcb8337b002f5fc140b571de6ec25f84e107",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -997,7 +693,7 @@
     "statementSHA256": "7b91f82b4b6bbb188e40de213142b2e8c21e13412786749f2a0e82879c166cd7",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1005,7 +701,7 @@
     "statementSHA256": "c3cc12333bea3b83b410e8cb022ab56221c338fd4d4f0134b9cca1d8aea8f456",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1013,7 +709,7 @@
     "statementSHA256": "a4833d6401dd4d10eb219db6be84cd59f2370dbb38831888137220ca32137ed8",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1021,7 +717,7 @@
     "statementSHA256": "46e9622fc7e1cae872372fa1c7e29a067a022ddc8af0df7064b4f75329f52a36",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1029,7 +725,7 @@
     "statementSHA256": "5471c31b99a4739732597e7830d6222e7ec81b0b57ae73c93012515ffbd844c4",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1037,7 +733,7 @@
     "statementSHA256": "7731a5c3c816734c01e8b2058c584314e1a88a3c398b546a14be15d640929d54",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1045,7 +741,7 @@
     "statementSHA256": "864b4257a214962ee49bb3b7dda1d7bbe46cfa37ae8e86d3575dd4de48b4c9c1",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1053,7 +749,7 @@
     "statementSHA256": "9f7b6eff8b082e7b920bea3c7bd1191068e04c45004ef2405cc85115ba1f458a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1061,7 +757,7 @@
     "statementSHA256": "dd86ad49f3c6765f79edd3ddcc705b54f77181a96e18babffd17417021d573c4",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1069,7 +765,7 @@
     "statementSHA256": "5d1a0dc15df0c417947b3bc8fbf6d110550ab951de8a5356b2442de88f4475e7",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1077,7 +773,7 @@
     "statementSHA256": "e2b913a8e345863646305356be037f5e5c842beb837de2898d5dff483d7881a5",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1085,7 +781,7 @@
     "statementSHA256": "01bda2f5ecaa69977f7d52cf92fbe44a48554444dbfffa55c4fd0f93f2293ae3",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1093,7 +789,7 @@
     "statementSHA256": "331845f5acc09aab8e3d7bfeec2ed034ff5f256d8e18029dcf79fb8594081e2a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1101,7 +797,7 @@
     "statementSHA256": "46e9622fc7e1cae872372fa1c7e29a067a022ddc8af0df7064b4f75329f52a36",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1109,7 +805,7 @@
     "statementSHA256": "4daff97167aed823787f7028940a2446d74a470ba28951e5dd41168b9de19382",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1117,7 +813,7 @@
     "statementSHA256": "82eb0b936f8279b17990fcfd04f7cf9efda1af4ca4ffc2ed014dcaf60e983509",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1125,7 +821,7 @@
     "statementSHA256": "8d02cca0e11f751290e4eccd8537e241741f6915174ba5cd7e0dd30eb1448302",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1133,7 +829,7 @@
     "statementSHA256": "be724b339e6a789f6f78519b36743cf51d5d6536406226f88190b996a0d8f32a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1141,7 +837,7 @@
     "statementSHA256": "0319597ee954f6ddcbc9086d78376f4932879367e4ec669b8217ae32d6bc4609",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1149,7 +845,7 @@
     "statementSHA256": "07298f618967b2a6e83395ef87d9c5e5badd0374c3da5ef89a4f1550717ace1e",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1157,7 +853,7 @@
     "statementSHA256": "112312539d934e4d5bf32eddc5c9cd26da95aa92cb77265316d0ba4d675fde19",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1165,7 +861,7 @@
     "statementSHA256": "4af937df642f22010f3f8540d707a2916978b21738d46b1299c6dd24d953fdee",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1173,7 +869,7 @@
     "statementSHA256": "5a2eb47e268f3121e4def10edc1a27b5f025214ba988ad087721a4a4b7e870c7",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1181,7 +877,7 @@
     "statementSHA256": "5d12fa61fffabc1e7379f788e20b5cc6e0904a2092e226ad0e9b22f85249b5c5",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1189,7 +885,7 @@
     "statementSHA256": "9080e5358fa95afe666bceacbc0b7dfddbae28e6002f3f290d0edbd8cc2b9a54",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1197,7 +893,7 @@
     "statementSHA256": "c0af9c8036f6840dd5158562168aba56db92acf2971bddff71b1c71b054509bf",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1205,7 +901,7 @@
     "statementSHA256": "c2c9587d87b54e4b36edc5d035f910a618d24ba6df28a77bcaa06bbf0aca93b0",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1213,7 +909,7 @@
     "statementSHA256": "398ef7eae46164fa3388adcdc9e9dca1be30b87b61854a4f3be7c0155e578ccb",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1221,7 +917,7 @@
     "statementSHA256": "9f7b6eff8b082e7b920bea3c7bd1191068e04c45004ef2405cc85115ba1f458a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1229,7 +925,7 @@
     "statementSHA256": "864b4257a214962ee49bb3b7dda1d7bbe46cfa37ae8e86d3575dd4de48b4c9c1",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1237,7 +933,7 @@
     "statementSHA256": "9f7b6eff8b082e7b920bea3c7bd1191068e04c45004ef2405cc85115ba1f458a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1245,7 +941,7 @@
     "statementSHA256": "eb7a6b3e68f4529b449dd1012ac1d312207de2b3b50169e85ed6494bddb83111",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1253,7 +949,7 @@
     "statementSHA256": "023fa0c37c1feeabec75c76ffa228d9428af6d2b7701e80b001c26d22fd03f55",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1261,7 +957,7 @@
     "statementSHA256": "321f265dd799771a0b7a506f49affa8247ba57568bae4b298a1ac81d4daf668e",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1269,7 +965,7 @@
     "statementSHA256": "34a34589b5376151f7d0a5d5e77f3acf29d5875f8a26ddee680b8eb9e58c4423",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1277,7 +973,7 @@
     "statementSHA256": "62632de03435499b67b4a02f038a235114f047ee6b2d1794169c77fd5fb8b14d",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1285,7 +981,7 @@
     "statementSHA256": "72e834a8685134aaa09b14766b07999d13399b3c90f7a22312737e2020bbe4a9",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1293,7 +989,7 @@
     "statementSHA256": "864b4257a214962ee49bb3b7dda1d7bbe46cfa37ae8e86d3575dd4de48b4c9c1",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1301,7 +997,7 @@
     "statementSHA256": "9c6bb1b30b02a0ae6310f57e4a4d73d1d946614f8ca459ab79db4fae75acc7ee",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1309,7 +1005,7 @@
     "statementSHA256": "9f7b6eff8b082e7b920bea3c7bd1191068e04c45004ef2405cc85115ba1f458a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1317,7 +1013,7 @@
     "statementSHA256": "c0513d8f28afe44165781a03ddab0d41bfa8f1c894bd42218e6306f3674a8959",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1325,7 +1021,7 @@
     "statementSHA256": "c20e56eede19984aeb8fe45e7eb1cf709b6cd9fa6eecf0fe4b7469d4648469ae",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1333,7 +1029,7 @@
     "statementSHA256": "c63ce1d160a1308c9daef13e7d77d1e3b3b97ed2cbe3544912947d7c9272d2ae",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1341,7 +1037,7 @@
     "statementSHA256": "c6472f4f863129ff60cf61b7de904559b80c57375a1fd6678617d6abb858b95b",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1349,7 +1045,7 @@
     "statementSHA256": "ddf838d27a0195481033f9423d38f5ed852b5d154e114e87e44b3cb57ecf0ade",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1357,7 +1053,7 @@
     "statementSHA256": "ee16fc7fd1ecc623a5a0ff16798f8dfdf0d5c962008e4bfe6fea0df597fd0186",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1365,7 +1061,7 @@
     "statementSHA256": "6395191211da02ca7b921376f04154059b97010a1d4d9577970b9814443a099f",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1373,7 +1069,7 @@
     "statementSHA256": "6881e707b0863c6f0db55b5fecff3e8d0537103dd5d6cd29b0277b7e42b82782",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1381,7 +1077,7 @@
     "statementSHA256": "84198ccad4b78227c5e608b09fc5999028e44a50d4dadf6159fd50cda94f99b7",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1389,7 +1085,7 @@
     "statementSHA256": "9f7b6eff8b082e7b920bea3c7bd1191068e04c45004ef2405cc85115ba1f458a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1397,7 +1093,7 @@
     "statementSHA256": "aa08c6ed27fb609de3539d4d2235859e613e247ae7b9f15f17adef404fce38a4",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1405,7 +1101,7 @@
     "statementSHA256": "ee102f83ac326e382fcb2f05c235d8ae833ee22040e421becbb67bd66d1ff7a4",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1413,7 +1109,7 @@
     "statementSHA256": "8c6c6fc8d42ecf81f4124a6e72e0861071f89c456856a2bbbcf9e8013fe54453",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1421,7 +1117,7 @@
     "statementSHA256": "cc397ed2ed674f2c3ffea21374f2c2c9c044490ad49c0825c3e03d7aa879368f",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1429,7 +1125,7 @@
     "statementSHA256": "9f7b6eff8b082e7b920bea3c7bd1191068e04c45004ef2405cc85115ba1f458a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1437,7 +1133,7 @@
     "statementSHA256": "b3e727aef6216737ba86b3f517ded1e6bf0a8b0a056ae8f3d42c60d80ac77bb0",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1445,7 +1141,7 @@
     "statementSHA256": "eb76a95240e0b036a333cf040591d08cf9b89e3f2b77f835a28fcd7996470010",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1453,7 +1149,7 @@
     "statementSHA256": "550f67d7e0a0529fdcf8b8050e5147bad640a30d062298c8c41c88f62bbbdece",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1461,7 +1157,7 @@
     "statementSHA256": "864b4257a214962ee49bb3b7dda1d7bbe46cfa37ae8e86d3575dd4de48b4c9c1",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1469,7 +1165,7 @@
     "statementSHA256": "9f7b6eff8b082e7b920bea3c7bd1191068e04c45004ef2405cc85115ba1f458a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1477,7 +1173,7 @@
     "statementSHA256": "be986d860197329aec443f56c76ecefd783dbcc6457e4a54482b0dc50f091c1a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1485,7 +1181,7 @@
     "statementSHA256": "f2500332c986d366aba63978a7dc8ca15783abc494f1dc41da988e18b9253743",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1493,7 +1189,7 @@
     "statementSHA256": "550f67d7e0a0529fdcf8b8050e5147bad640a30d062298c8c41c88f62bbbdece",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1501,7 +1197,7 @@
     "statementSHA256": "864b4257a214962ee49bb3b7dda1d7bbe46cfa37ae8e86d3575dd4de48b4c9c1",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1509,7 +1205,7 @@
     "statementSHA256": "9f7b6eff8b082e7b920bea3c7bd1191068e04c45004ef2405cc85115ba1f458a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1517,7 +1213,7 @@
     "statementSHA256": "be986d860197329aec443f56c76ecefd783dbcc6457e4a54482b0dc50f091c1a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1525,7 +1221,7 @@
     "statementSHA256": "f2500332c986d366aba63978a7dc8ca15783abc494f1dc41da988e18b9253743",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1533,7 +1229,7 @@
     "statementSHA256": "5d12fa61fffabc1e7379f788e20b5cc6e0904a2092e226ad0e9b22f85249b5c5",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1541,7 +1237,7 @@
     "statementSHA256": "9080e5358fa95afe666bceacbc0b7dfddbae28e6002f3f290d0edbd8cc2b9a54",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1549,7 +1245,7 @@
     "statementSHA256": "4c25ae9cdd1d27536cf463b914e281318dd447b554b2835f132fff12c3d07179",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1557,7 +1253,7 @@
     "statementSHA256": "95a072144179105d838904c6e40336e6ae7f60851442039c0a7ac26ad9654cd2",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1565,7 +1261,7 @@
     "statementSHA256": "eb76a95240e0b036a333cf040591d08cf9b89e3f2b77f835a28fcd7996470010",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1573,7 +1269,7 @@
     "statementSHA256": "4c25ae9cdd1d27536cf463b914e281318dd447b554b2835f132fff12c3d07179",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1581,7 +1277,7 @@
     "statementSHA256": "864b4257a214962ee49bb3b7dda1d7bbe46cfa37ae8e86d3575dd4de48b4c9c1",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1589,7 +1285,7 @@
     "statementSHA256": "9f7b6eff8b082e7b920bea3c7bd1191068e04c45004ef2405cc85115ba1f458a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1597,7 +1293,7 @@
     "statementSHA256": "aeebcfdcdfbfed69b835a982fe192947c038345dd78ac150221f46c5ccf9cb73",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1605,7 +1301,7 @@
     "statementSHA256": "b3e727aef6216737ba86b3f517ded1e6bf0a8b0a056ae8f3d42c60d80ac77bb0",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1613,7 +1309,7 @@
     "statementSHA256": "9f7b6eff8b082e7b920bea3c7bd1191068e04c45004ef2405cc85115ba1f458a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1621,7 +1317,7 @@
     "statementSHA256": "9f7b6eff8b082e7b920bea3c7bd1191068e04c45004ef2405cc85115ba1f458a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1629,7 +1325,7 @@
     "statementSHA256": "11b0d85424ba6a0c9a835afaf5a520090738220d28eb1e55f172a6b43dcb46c0",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1637,7 +1333,7 @@
     "statementSHA256": "1d7ffb367ceeca04bbedcd7f70bfefa97d4fe130b5da55c6b983e60c18ea7dd7",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1645,7 +1341,7 @@
     "statementSHA256": "27089a2a65f15cb6f153d0527b9b6f7c82010adc8224a33aff172e600cffe2e2",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1653,7 +1349,7 @@
     "statementSHA256": "398ef7eae46164fa3388adcdc9e9dca1be30b87b61854a4f3be7c0155e578ccb",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1661,7 +1357,7 @@
     "statementSHA256": "4af937df642f22010f3f8540d707a2916978b21738d46b1299c6dd24d953fdee",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1669,7 +1365,7 @@
     "statementSHA256": "4d67e11faeb9e933ab7fbf840642886558a0a5f9dc40123e259a467b96bebe16",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1677,7 +1373,7 @@
     "statementSHA256": "550f67d7e0a0529fdcf8b8050e5147bad640a30d062298c8c41c88f62bbbdece",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1685,7 +1381,7 @@
     "statementSHA256": "5a62a3bcc4c659a82c7cd9eacdbff4b6edd98c444ce54b57680476120bed683a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1693,7 +1389,7 @@
     "statementSHA256": "7174a615b41d38fa650ddc0b3295ddd89831290db2ab04d8bceef32767dd7537",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1701,7 +1397,7 @@
     "statementSHA256": "753fd0fecd35df79719e6064a4469fbabaadb800dd8b617cac36cd79c30d1504",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1709,7 +1405,7 @@
     "statementSHA256": "79e7d953583e1789f440b706cad4ac01b389477d5665e7395d51084557c35e76",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1717,7 +1413,7 @@
     "statementSHA256": "864b4257a214962ee49bb3b7dda1d7bbe46cfa37ae8e86d3575dd4de48b4c9c1",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1725,7 +1421,7 @@
     "statementSHA256": "9f7b6eff8b082e7b920bea3c7bd1191068e04c45004ef2405cc85115ba1f458a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1733,7 +1429,7 @@
     "statementSHA256": "a8c2bf0d8d1ff5bce651e488b2664e3cb309b7ede2926bded811bba69e58d9cd",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1741,7 +1437,7 @@
     "statementSHA256": "acd818bee767b51a1bbcab6c33c427a892833083ae2ea78955b4f1156547cae5",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1749,7 +1445,7 @@
     "statementSHA256": "ad314e83833854c684e4b7650d4566ef68111d85a1edbe34803ae7bbaadda7ae",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1757,7 +1453,7 @@
     "statementSHA256": "b40ac27fe243fdb32d654b9816627bfb261eaf7e525e80783fd0921746e041e3",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1765,7 +1461,7 @@
     "statementSHA256": "be986d860197329aec443f56c76ecefd783dbcc6457e4a54482b0dc50f091c1a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1773,7 +1469,7 @@
     "statementSHA256": "c906e251b69032fc95f81c9f5c4e36caeb9855813356f12ae4aa40860ac7e846",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1781,7 +1477,7 @@
     "statementSHA256": "ceef9a285967b79ccc8b1ee908ba8366883fa9c15e0811f8cc6fc739be058adc",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1789,7 +1485,7 @@
     "statementSHA256": "d79876190e0dc0af315b759a915a216a236bc9433e6b67fbb6fe3611c21f3192",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1797,7 +1493,7 @@
     "statementSHA256": "dd82e04bf09018bd6da463f56d75115e2c3e012aa97082cc6d1f841f02f760ba",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1805,7 +1501,7 @@
     "statementSHA256": "ddf838d27a0195481033f9423d38f5ed852b5d154e114e87e44b3cb57ecf0ade",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1813,7 +1509,7 @@
     "statementSHA256": "f2500332c986d366aba63978a7dc8ca15783abc494f1dc41da988e18b9253743",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1821,7 +1517,7 @@
     "statementSHA256": "f520f0d862762f9b00bea9fe8600d9b79c059fc9cf63dddd88551d2f473e4eee",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1829,7 +1525,7 @@
     "statementSHA256": "0e236e39fc46b4c324f0435ee4bab3b73aaaf8a6f6bcb8d62ef9790bd3951563",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1837,7 +1533,7 @@
     "statementSHA256": "eaf41dadd1eb55981d111d878a0c5227c39bfe3bf27de40ab55e4f1d2c917803",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1845,7 +1541,7 @@
     "statementSHA256": "7174a615b41d38fa650ddc0b3295ddd89831290db2ab04d8bceef32767dd7537",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1853,7 +1549,7 @@
     "statementSHA256": "c906e251b69032fc95f81c9f5c4e36caeb9855813356f12ae4aa40860ac7e846",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1861,7 +1557,7 @@
     "statementSHA256": "d79876190e0dc0af315b759a915a216a236bc9433e6b67fbb6fe3611c21f3192",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1869,7 +1565,7 @@
     "statementSHA256": "5a62a3bcc4c659a82c7cd9eacdbff4b6edd98c444ce54b57680476120bed683a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1877,7 +1573,7 @@
     "statementSHA256": "864b4257a214962ee49bb3b7dda1d7bbe46cfa37ae8e86d3575dd4de48b4c9c1",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1885,7 +1581,7 @@
     "statementSHA256": "f520f0d862762f9b00bea9fe8600d9b79c059fc9cf63dddd88551d2f473e4eee",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1893,7 +1589,7 @@
     "statementSHA256": "6cc4c46a9fd0bc9fde309b05f2b9409feea0e03e0044b5c96f05e5cf5c47f695",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1901,7 +1597,7 @@
     "statementSHA256": "d1c3cc71cb6af0b04033744ce0b8f0b97090f6b6efdc7a386be5780b7c646ff3",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1909,7 +1605,7 @@
     "statementSHA256": "e48574f9e97599ac0bff5c06079e754690cc9ded81cece48ca47b61ff6088524",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1917,7 +1613,7 @@
     "statementSHA256": "00b5f7b2f9da26353d27403054b5b3292a99e7f304362bbb7288ebfc876fc662",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1925,7 +1621,7 @@
     "statementSHA256": "01bda2f5ecaa69977f7d52cf92fbe44a48554444dbfffa55c4fd0f93f2293ae3",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1933,7 +1629,7 @@
     "statementSHA256": "07298f618967b2a6e83395ef87d9c5e5badd0374c3da5ef89a4f1550717ace1e",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1941,7 +1637,7 @@
     "statementSHA256": "112312539d934e4d5bf32eddc5c9cd26da95aa92cb77265316d0ba4d675fde19",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1949,7 +1645,7 @@
     "statementSHA256": "30918c5703b4266dc62e6fa6e4af0e65818dfd84f8196450ae89ebdc1c9325b8",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1957,7 +1653,7 @@
     "statementSHA256": "331845f5acc09aab8e3d7bfeec2ed034ff5f256d8e18029dcf79fb8594081e2a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1965,7 +1661,7 @@
     "statementSHA256": "46e9622fc7e1cae872372fa1c7e29a067a022ddc8af0df7064b4f75329f52a36",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1973,7 +1669,7 @@
     "statementSHA256": "498cf0423ee25b14e13c03fbc8806d78628de13362b2d2318c0903138090778f",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1981,7 +1677,7 @@
     "statementSHA256": "4cf9b328d1a74dd49f13c951b91e202518910413065556f1f5873ec44c398411",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1989,7 +1685,7 @@
     "statementSHA256": "4daff97167aed823787f7028940a2446d74a470ba28951e5dd41168b9de19382",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -1997,7 +1693,7 @@
     "statementSHA256": "5a2eb47e268f3121e4def10edc1a27b5f025214ba988ad087721a4a4b7e870c7",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2005,7 +1701,7 @@
     "statementSHA256": "5cb5d83cb5f6ae6187f4aed95dc83c9a4d25ed38e48f9abe6ec7a065568378d4",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2013,7 +1709,7 @@
     "statementSHA256": "5d1a0dc15df0c417947b3bc8fbf6d110550ab951de8a5356b2442de88f4475e7",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2021,7 +1717,7 @@
     "statementSHA256": "82eb0b936f8279b17990fcfd04f7cf9efda1af4ca4ffc2ed014dcaf60e983509",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2029,7 +1725,7 @@
     "statementSHA256": "864b4257a214962ee49bb3b7dda1d7bbe46cfa37ae8e86d3575dd4de48b4c9c1",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2037,7 +1733,7 @@
     "statementSHA256": "8c6c6fc8d42ecf81f4124a6e72e0861071f89c456856a2bbbcf9e8013fe54453",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2045,7 +1741,7 @@
     "statementSHA256": "8d02cca0e11f751290e4eccd8537e241741f6915174ba5cd7e0dd30eb1448302",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2053,7 +1749,7 @@
     "statementSHA256": "91e592997964ffd95d9fdcc55d2fb03d7711a6ed36f1a5e20d246d8368087fc2",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2061,7 +1757,7 @@
     "statementSHA256": "9c6bb1b30b02a0ae6310f57e4a4d73d1d946614f8ca459ab79db4fae75acc7ee",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2069,7 +1765,7 @@
     "statementSHA256": "9f7b6eff8b082e7b920bea3c7bd1191068e04c45004ef2405cc85115ba1f458a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2077,7 +1773,7 @@
     "statementSHA256": "be724b339e6a789f6f78519b36743cf51d5d6536406226f88190b996a0d8f32a",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2085,7 +1781,7 @@
     "statementSHA256": "c0513d8f28afe44165781a03ddab0d41bfa8f1c894bd42218e6306f3674a8959",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2093,7 +1789,7 @@
     "statementSHA256": "c0af9c8036f6840dd5158562168aba56db92acf2971bddff71b1c71b054509bf",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2101,7 +1797,7 @@
     "statementSHA256": "c20e56eede19984aeb8fe45e7eb1cf709b6cd9fa6eecf0fe4b7469d4648469ae",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2109,7 +1805,7 @@
     "statementSHA256": "c63ce1d160a1308c9daef13e7d77d1e3b3b97ed2cbe3544912947d7c9272d2ae",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2117,7 +1813,7 @@
     "statementSHA256": "cc397ed2ed674f2c3ffea21374f2c2c9c044490ad49c0825c3e03d7aa879368f",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2125,7 +1821,7 @@
     "statementSHA256": "e079a28b94f422b89a6b8f420cb2fcb8337b002f5fc140b571de6ec25f84e107",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2133,7 +1829,7 @@
     "statementSHA256": "e2b913a8e345863646305356be037f5e5c842beb837de2898d5dff483d7881a5",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2141,7 +1837,7 @@
     "statementSHA256": "eb7a6b3e68f4529b449dd1012ac1d312207de2b3b50169e85ed6494bddb83111",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2149,7 +1845,7 @@
     "statementSHA256": "ee16fc7fd1ecc623a5a0ff16798f8dfdf0d5c962008e4bfe6fea0df597fd0186",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/release.yml",
@@ -2157,7 +1853,7 @@
     "statementSHA256": "f9cf65a1874e53da247fc0a74c19a98089e4598f6670d43e08949e6df07cc184",
     "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
     "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2165,7 +1861,7 @@
     "statementSHA256": "cce7b2dcf90f57e6c0debcae2ec8f47163c98bb92c8897577af9633e6091549b",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2173,7 +1869,7 @@
     "statementSHA256": "059267b9a877a8957428b61e6450583c9962076265d2e5021c62503cbaaa80cd",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2181,7 +1877,7 @@
     "statementSHA256": "0d014a1d348020afc447050504e37ef90fff840616f0bd14bbe55fa8691ff82c",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2189,7 +1885,7 @@
     "statementSHA256": "f24c02e0a37916516a87e3adb67605ee89a9829472e4b8c1ea728f5e6b30fc13",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2197,7 +1893,7 @@
     "statementSHA256": "3fd6aea73eb83ad70cab82347f03c893206cc7f8b8f70e4649aa8270d2c054c9",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2205,7 +1901,7 @@
     "statementSHA256": "3fd6aea73eb83ad70cab82347f03c893206cc7f8b8f70e4649aa8270d2c054c9",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2213,7 +1909,7 @@
     "statementSHA256": "4b2eb9bc1a70c92294c2a9f9ff2429166f819eec67e05a3db30b46dfc3ea08de",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2221,7 +1917,7 @@
     "statementSHA256": "f9f85ad974896d0638b921502dcc30e4a553f92830be8bdc9914a8959bf142ee",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2229,7 +1925,7 @@
     "statementSHA256": "cce7b2dcf90f57e6c0debcae2ec8f47163c98bb92c8897577af9633e6091549b",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2237,7 +1933,7 @@
     "statementSHA256": "3da3a2022e982564e297bf3d72804a5c1681565348f74bd7aa037e6b0270d972",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2245,7 +1941,7 @@
     "statementSHA256": "55776ebdb126dba0c3b4ff10113a6308b3322726b60c7ad3d327eed567a58c5c",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2253,7 +1949,7 @@
     "statementSHA256": "abca00ffde9ce2b84108aa4b5161a54703373b74d9cd4d64625103d19db1b800",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2261,7 +1957,7 @@
     "statementSHA256": "3da3a2022e982564e297bf3d72804a5c1681565348f74bd7aa037e6b0270d972",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2269,7 +1965,7 @@
     "statementSHA256": "55776ebdb126dba0c3b4ff10113a6308b3322726b60c7ad3d327eed567a58c5c",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2277,7 +1973,7 @@
     "statementSHA256": "3fd6aea73eb83ad70cab82347f03c893206cc7f8b8f70e4649aa8270d2c054c9",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2285,7 +1981,7 @@
     "statementSHA256": "c133baf851f841a2a19da61077e346d5f5d6d7640e23b310a3c11f8307370a2a",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2293,7 +1989,7 @@
     "statementSHA256": "10a8deeda60dd3240448a5f198fa8b22207e27f405c1bc21fd9178b8d27b94bf",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2301,7 +1997,7 @@
     "statementSHA256": "67815ba97241cf4f93fa278d1412e0fae91e87afc65f43fe52d211243a2bb95e",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "path": ".github/workflows/ci.yml",
@@ -2309,14 +2005,14 @@
     "statementSHA256": "95886645768adfe207686bd3667365dff6bcdd9a4fdf24a4365b54afaf9fbd75",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged"
+    "state": "active"
   },
   {
     "command": "sha256sum",
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "path": ".github/workflows/ci.yml",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged",
+    "state": "active",
     "statementSHA256": "4f06eb1ddb17ddafb81b73107604ea4a5ea4b4d3d19d6f0e69bb717e0ab987da"
   },
   {
@@ -2324,7 +2020,7 @@
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "path": ".github/workflows/ci.yml",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged",
+    "state": "active",
     "statementSHA256": "e739d35965f92ee7d73a7ea8855c5947a8b61d88ad546726d7fc098a7fe75a40"
   },
   {
@@ -2332,7 +2028,7 @@
     "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
     "path": ".github/workflows/ci.yml",
     "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
-    "state": "staged",
+    "state": "active",
     "statementSHA256": "442c424de88bbb38ed77925066ff227894ddc02632bf84a98b2c730105434da4"
   }
 ]
