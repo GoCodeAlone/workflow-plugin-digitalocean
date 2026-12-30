@@ -12,7 +12,7 @@ import (
 )
 
 // Exact CI, trust and executable inventory after reviewed Go 1.27.2 trust promotion.
-const recoveryTrustedInventorySHA256 = "4c16e99df8ba32d14e56978fa76c34611fe4c4f188ccd53c856345a1e3f88c39"
+const recoveryTrustedInventorySHA256 = "a3e125ec5c63bb9077915be7a2bb308a51684a4fe5619550bc9cac1eca50c45d"
 
 func recoveryTrustedInventory(root string) (string, int, error) {
 	var paths []string

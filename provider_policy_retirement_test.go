@@ -17,6 +17,9 @@ const acceptedPolicyFloorTree = "99b885d3d5e0eb34c9a59e99810760550140d28a"
 const acceptedPolicyFloorInventorySHA = "28a832e8cc090a16c1895b75529460f6051efbbe1c5f8c3250dbc21d1f81f5bc"
 const acceptedPolicyRetirementSHA = "846e2cc853920612a6dd4f6aa39b658433b202be09e55ef62b5008460d58e4fb"
 const acceptedPolicyWorkflowSHA = "58a01a556fa391928e3bc8a56d517df770fae9479789bcd0758f0834421e8cc4"
+// The separate exact reviewed live CI context updates only the policy-check step
+// label for the draft-custody regression contract; historical retirement stays fixed.
+const acceptedDraftCustodyWorkflowSHA = "d2de0257fefce74dcd4f87d7a71cb5a29cfc773c899ae08f9fc65ef0d2756bde"
 const acceptedPolicyWorkflowContext = "ae860e737fff0acf1e835ff2a0539ef8ac0c187fb2f1e3f9042af16ab72fe545"
 const acceptedPolicyRetirementHeadRef = "fix/policytool-go1272-promote-20261009"
 
@@ -39,7 +42,7 @@ type policyRetirement struct {
 
 func validatePolicyRetirement(data, workflow []byte) (policyRetirement, error) {
 	var proposal policyRetirement
-	if bootstrapHash(data) != acceptedPolicyRetirementSHA || bootstrapHash(workflow) != acceptedPolicyWorkflowSHA {
+	if bootstrapHash(data) != acceptedPolicyRetirementSHA || (bootstrapHash(workflow) != acceptedPolicyWorkflowSHA && bootstrapHash(workflow) != acceptedDraftCustodyWorkflowSHA) {
 		return proposal, errors.New("reviewed retirement transition or unchanged CI bytes differ")
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
