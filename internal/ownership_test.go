@@ -74,6 +74,45 @@ func TestDOProvider_GetOwnerFromDropletTags(t *testing.T) {
 	}
 }
 
+func TestDOProvider_GetOwnerRefusesAmbiguousTags(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		tags []string
+		want string
+		bad  bool
+	}{
+		{"single", []string{"other", "workflow-owner:team-a"}, "team-a", false},
+		{"unowned", []string{"other"}, "", false},
+		{"same_owner_alias", []string{"workflow-owner:team-a", "workflow-owner:b64:dGVhbS1h"}, "team-a", false},
+		{"conflict_first", []string{"workflow-owner:team-a", "workflow-owner:team-b"}, "", true},
+		{"conflict_reversed", []string{"workflow-owner:team-b", "workflow-owner:team-a"}, "", true},
+		{"malformed_reserved", []string{"workflow-owner:team-a", "workflow-owner:b64:!"}, "", true},
+		{"empty_reserved", []string{"workflow-owner:"}, "", true},
+		{"empty_encoded", []string{"workflow-owner:b64:"}, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := &ownershipFakeAPI{
+				droplets: map[string]ownershipResource{
+					"1001": {id: "1001", name: "app", tags: tc.tags},
+				},
+			}
+			p, _ := newProviderForOwnershipTest(t, api)
+			ref := interfaces.ResourceRef{Name: "app", Type: "infra.droplet", ProviderID: "1001"}
+			owner, err := p.GetOwner(t.Context(), ref)
+			if tc.bad {
+				if err == nil || owner != nil {
+					t.Fatal("ambiguous tags yielded ownership authority")
+				}
+			} else if err != nil || owner == nil || owner.Owner != tc.want || owner.Ref != ref || owner.Source != "tag:workflow-owner" {
+				t.Fatalf("unexpected owner result: %+v, %v", owner, err)
+			}
+			if len(api.createdTags) != 0 || len(api.tagged) != 0 || len(api.untagged) != 0 {
+				t.Fatal("ownership observation changed tags")
+			}
+		})
+	}
+}
+
 func TestDOProvider_GetOwnerFromSupportedResourceTags(t *testing.T) {
 	encodedOwner := "team a@example.com"
 	encodedTag, err := ownerTagName(encodedOwner)
