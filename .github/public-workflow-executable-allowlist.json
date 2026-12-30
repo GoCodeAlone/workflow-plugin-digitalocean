@@ -38,5 +38,29 @@
     "sha256": "614908108730d6a2f01f42f0e45df1b34b03fe4037fc3ece323152a355d04109",
     "state": "active",
     "workflowPath": ".github/workflows/ci.yml"
+  },
+  {
+    "path": ".github/workflows/scripts/check-public-workflow-policy.sh",
+    "workflowPath": ".github/workflows/ci.yml",
+    "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
+    "state": "staged",
+    "sha256": "3fbf786aad1448c55a934f3fc3ed22644d5e83fef2a1a299a09b48b803ae7d37",
+    "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association."
+  },
+  {
+    "path": ".github/workflows/scripts/test-public-workflow-policy.sh",
+    "workflowPath": ".github/workflows/ci.yml",
+    "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
+    "state": "staged",
+    "sha256": "221663260c673b5db5f5a1eb37669f56a77036e1fea699ceda8fb8805aff6209",
+    "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association."
+  },
+  {
+    "contextSHA256": "d3fc91693cdc776887dcbf132b67049569dcbf3a582e4f5ccf49abc0c2e3f21d",
+    "path": ".github/workflows/scripts/require-policy-rg.sh",
+    "rationale": "Exact independently reviewed draft custody CI context; unchanged command and action bytes, exact approved executable association.",
+    "sha256": "614908108730d6a2f01f42f0e45df1b34b03fe4037fc3ece323152a355d04109",
+    "state": "staged",
+    "workflowPath": ".github/workflows/ci.yml"
   }
 ]
