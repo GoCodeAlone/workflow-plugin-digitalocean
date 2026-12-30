@@ -126,5 +126,45 @@
     "rationale": "Exact reviewed complete public bootstrap receipt export; no credentials or control writes.",
     "state": "active",
     "uses": "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
+  },
+  {
+    "path": ".github/workflows/release.yml",
+    "uses": "GoCodeAlone/setup-wfctl@2e0915cc52dc050bd004dd2116ee151f5c243de7",
+    "nodeSHA256": "7dc6e3b01e8d7e70255c2f353259315d44c9101a1fe8bcd41ac3ebf333194614",
+    "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
+    "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
+    "state": "staged"
+  },
+  {
+    "path": ".github/workflows/release.yml",
+    "uses": "actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5",
+    "nodeSHA256": "994f5625e52162b60d0e89232a37965da65f4c181ad63c58e9dea4af808f08c0",
+    "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
+    "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
+    "state": "staged"
+  },
+  {
+    "path": ".github/workflows/release.yml",
+    "uses": "actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff",
+    "nodeSHA256": "9373563a8780517272f3cc4c9c6e9d0ae9e0bfc5d38236534a868841e90f7859",
+    "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
+    "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
+    "state": "staged"
+  },
+  {
+    "path": ".github/workflows/release.yml",
+    "uses": "actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a",
+    "nodeSHA256": "844917da0fc3f89f9d7b47a7039bdd7eb0df75a9208133b7bbdddc14fc9ec17c",
+    "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
+    "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
+    "state": "staged"
+  },
+  {
+    "path": ".github/workflows/release.yml",
+    "uses": "goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94",
+    "nodeSHA256": "9d8c85fef954914546b985bca25b5b34c23e47f976f9cd75591c715467187c13",
+    "contextSHA256": "43c197eaadcf7e2d0dcd8a86b895b45e3239a6b2501e2a87d97018622494c60e",
+    "rationale": "Exact independently reviewed V3 draft-only release custody workflow and inherited execution context; no automatic publication.",
+    "state": "staged"
   }
 ]
