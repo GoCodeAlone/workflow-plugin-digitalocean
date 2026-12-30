@@ -26,8 +26,10 @@ type DropletSizesClient interface {
 type DropletPriceQuote struct {
 	SizeSlug      string    `json:"size_slug"`
 	Region        string    `json:"region"`
-	MonthlyUSD    float64   `json:"monthly_usd"`
-	MaxMonthlyUSD float64   `json:"max_monthly_usd"`
+	MonthlyUSD    float64   `json:"monthly_usd,omitempty"`
+	MaxMonthlyUSD float64   `json:"max_monthly_usd,omitempty"`
+	HourlyUSD     float64   `json:"hourly_usd,omitempty"`
+	MaxHourlyUSD  float64   `json:"max_hourly_usd,omitempty"`
 	Source        string    `json:"source"`
 	CheckedAt     time.Time `json:"checked_at"`
 }
@@ -35,13 +37,25 @@ type DropletPriceQuote struct {
 // QuoteDropletPrice fetches a fresh catalog for an explicitly capped spec.
 // Uncapped specs preserve legacy behavior and never call the Sizes API.
 func QuoteDropletPrice(ctx context.Context, client DropletSizesClient, spec interfaces.ResourceSpec) (*DropletPriceQuote, error) {
-	value, capped := spec.Config["max_monthly_usd"]
-	if !capped {
+	monthlyValue, monthlyCapped := spec.Config["max_monthly_usd"]
+	hourlyValue, hourlyCapped := spec.Config["max_hourly_usd"]
+	if !monthlyCapped && !hourlyCapped {
 		return nil, nil
 	}
-	capUSD, capExact, err := dropletMonthlyCap(value)
-	if err != nil {
-		return nil, err
+	var monthlyCap, hourlyCap float64
+	var monthlyExactCap, hourlyExactCap *big.Rat
+	var err error
+	if monthlyCapped {
+		monthlyCap, monthlyExactCap, err = dropletPriceCap(monthlyValue, "max_monthly_usd")
+		if err != nil {
+			return nil, err
+		}
+	}
+	if hourlyCapped {
+		hourlyCap, hourlyExactCap, err = dropletPriceCap(hourlyValue, "max_hourly_usd")
+		if err != nil {
+			return nil, err
+		}
 	}
 	slug, slugOK := spec.Config["size"].(string)
 	region, regionOK := spec.Config["region"].(string)
@@ -104,17 +118,37 @@ func QuoteDropletPrice(ctx context.Context, client DropletSizesClient, spec inte
 	if !selected.Available || !slices.Contains(selected.Regions, region) {
 		return nil, dropletPricingInvalid("selected size is not available in the selected region")
 	}
-	monthly := selected.PriceMonthly
-	if monthly <= 0 || math.IsNaN(monthly) || math.IsInf(monthly, 0) {
-		return nil, dropletPricingInvalid("selected size has an invalid monthly USD price")
+	quote := &DropletPriceQuote{SizeSlug: slug, Region: region, Source: "digitalocean.sizes", CheckedAt: time.Now().UTC()}
+	// Each requested cap uses the corresponding live SDK price. Neither an
+	// hourly estimate derived from the monthly price nor the reverse can
+	// authorize a cloud mutation. An uncapped field remains absent in the
+	// diagnostic quote; a quote does not establish duration or actual cost.
+	if monthlyCapped {
+		if err := checkDropletPrice(selected.PriceMonthly, monthlyExactCap, "monthly", "max_monthly_usd"); err != nil {
+			return nil, err
+		}
+		quote.MonthlyUSD, quote.MaxMonthlyUSD = selected.PriceMonthly, monthlyCap
 	}
-	// Use the SDK's monthly field, not an hourly estimate, and never round a
-	// decimal cap upward before comparing it with the authoritative quote.
-	monthlyExact, ok := new(big.Rat).SetString(strconv.FormatFloat(monthly, 'g', -1, 64))
-	if !ok || monthlyExact.Cmp(capExact) > 0 {
-		return nil, dropletPricingInvalid("selected size exceeds max_monthly_usd")
+	if hourlyCapped {
+		if err := checkDropletPrice(selected.PriceHourly, hourlyExactCap, "hourly", "max_hourly_usd"); err != nil {
+			return nil, err
+		}
+		quote.HourlyUSD, quote.MaxHourlyUSD = selected.PriceHourly, hourlyCap
 	}
-	return &DropletPriceQuote{SizeSlug: slug, Region: region, MonthlyUSD: monthly, MaxMonthlyUSD: capUSD, Source: "digitalocean.sizes", CheckedAt: time.Now().UTC()}, nil
+	return quote, nil
+}
+
+func checkDropletPrice(price float64, capExact *big.Rat, interval, field string) error {
+	if price <= 0 || math.IsNaN(price) || math.IsInf(price, 0) {
+		return dropletPricingInvalid("selected size has an invalid " + interval + " USD price")
+	}
+	// Never round a decimal cap upward before comparing it with the
+	// authoritative price as represented by the SDK.
+	exact, ok := new(big.Rat).SetString(strconv.FormatFloat(price, 'g', -1, 64))
+	if !ok || exact.Cmp(capExact) > 0 {
+		return dropletPricingInvalid("selected size exceeds " + field)
+	}
+	return nil
 }
 
 func validPriceSlug(slug string) bool {
@@ -129,9 +163,9 @@ func validPriceSlug(slug string) bool {
 	return true
 }
 
-func dropletMonthlyCap(value any) (float64, *big.Rat, error) {
+func dropletPriceCap(value any, field string) (float64, *big.Rat, error) {
 	invalid := func() (float64, *big.Rat, error) {
-		return 0, nil, dropletPricingInvalid("max_monthly_usd must be a positive finite number")
+		return 0, nil, dropletPricingInvalid(field + " must be a positive finite number")
 	}
 	var number string
 	if n, ok := value.(json.Number); ok {
