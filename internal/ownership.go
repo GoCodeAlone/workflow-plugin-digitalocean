@@ -28,13 +28,18 @@ func (p *DOProvider) GetOwner(ctx context.Context, ref interfaces.ResourceRef) (
 	if err != nil {
 		return nil, err
 	}
+	var observed string
 	for _, tag := range tags {
-		owner, ok := ownerFromTag(tag)
-		if ok {
-			return &interfaces.ResourceOwner{Ref: ref, Owner: owner, Source: ownershipTagSource}, nil
+		if !strings.HasPrefix(tag, ownershipTagPrefix) {
+			continue
 		}
+		owner, ok := ownerFromTag(tag)
+		if !ok || owner == "" || (observed != "" && observed != owner) {
+			return nil, fmt.Errorf("digitalocean: ambiguous resource ownership tags")
+		}
+		observed = owner
 	}
-	return &interfaces.ResourceOwner{Ref: ref, Source: ownershipTagSource}, nil
+	return &interfaces.ResourceOwner{Ref: ref, Owner: observed, Source: ownershipTagSource}, nil
 }
 
 func (p *DOProvider) SetOwner(ctx context.Context, ref interfaces.ResourceRef, owner string) error {
