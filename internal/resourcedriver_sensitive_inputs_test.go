@@ -317,13 +317,27 @@ func TestDODatabaseRotationNativeReleasedWFCTL(t *testing.T) {
 		}
 	}
 	buildEnv = append(buildEnv, "GOMODCACHE="+caches.GOMODCACHE, "GOCACHE="+caches.GOCACHE, "CGO_ENABLED=0")
-	buildCtx, buildCancel := context.WithTimeout(ctx, 2*time.Minute)
+	// The non-race CGO-disabled overlay build can be cold while the same
+	// package-list test run builds the other release targets. Match the
+	// existing three-minute compiler ceiling, but reserve at least one
+	// minute of this fixture's unchanged five-minute budget for real RPCs.
+	deadline, bounded := ctx.Deadline()
+	buildStarted := time.Now()
+	buildDeadline := buildStarted.Add(3 * time.Minute)
+	if latest := deadline.Add(-time.Minute); latest.Before(buildDeadline) {
+		buildDeadline = latest
+	}
+	buildBudget := buildDeadline.Sub(buildStarted)
+	if !bounded || buildBudget <= 0 {
+		t.Fatal("production entrypoint build has no runtime reserve")
+	}
+	buildCtx, buildCancel := context.WithDeadline(ctx, buildDeadline)
 	defer buildCancel()
 	build := releasedHostCommand(buildCtx, buildEnv, repoRoot, goTool, "build", "-overlay", filepath.Join(root, "overlay.json"), "-o", filepath.Join(pluginDir, pluginName), "./cmd/plugin")
 	capture := releasedHostVersionCapture{cancel: buildCancel}
 	build.Stdout, build.Stderr = releasedHostVersionWriter{capture: &capture, stdout: true}, releasedHostVersionWriter{capture: &capture}
-	if err := build.Run(); err != nil || capture.result.Overflow {
-		t.Fatalf("production entrypoint build failed: %v (context=%v overflow=%t)", err, buildCtx.Err(), capture.result.Overflow)
+	if err := build.Run(); err != nil || buildCtx.Err() != nil || capture.result.Overflow {
+		t.Fatalf("production entrypoint build failed: %v (context=%v overflow=%t elapsed=%s budget=%s)", err, buildCtx.Err(), capture.result.Overflow, time.Since(buildStarted), buildBudget)
 	}
 	buildInfo, err := buildinfo.ReadFile(filepath.Join(pluginDir, pluginName))
 	if err != nil || buildInfo.GoVersion != "go1.27.2" {
