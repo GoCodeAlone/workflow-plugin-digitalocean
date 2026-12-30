@@ -142,17 +142,22 @@
             "size": {
               "type": "string",
               "required": false,
-              "description": "Explicit size slug required when max_monthly_usd is present."
+              "description": "Explicit size slug required when max_monthly_usd or max_hourly_usd is present."
             },
             "region": {
               "type": "string",
               "required": false,
-              "description": "Explicit region slug required when max_monthly_usd is present."
+              "description": "Explicit region slug required when max_monthly_usd or max_hourly_usd is present."
             },
             "max_monthly_usd": {
               "type": "number",
               "required": false,
-              "description": "Positive finite monthly USD cap. A fresh Sizes API quote must confirm exact size and region availability and price at or below this cap; uncapped resources make no price lookup."
+              "description": "Positive finite monthly USD cap. A fresh Sizes API quote must confirm exact size and region availability and price at or below this cap; resources with neither cap make no price lookup."
+            },
+            "max_hourly_usd": {
+              "type": "number",
+              "required": false,
+              "description": "Positive finite hourly USD cap. A fresh Sizes API quote must confirm exact size and region availability and hourly price at or below this cap. Independent of the monthly cap; not a duration or total-spend limit."
             }
           }
         },

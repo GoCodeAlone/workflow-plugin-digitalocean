@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -215,5 +216,48 @@ func TestCapabilityParity_IaCStateBackends(t *testing.T) {
 			t.Errorf("plugin.json declares iacStateBackends entry %q but ListBackendNames does not serve it (served: %v)",
 				declared, resp.GetBackendNames())
 		}
+	}
+}
+
+func TestCapabilityParity_DropletHourlyCap(t *testing.T) {
+	repoRoot := testRepoRoot(t)
+	for _, path := range []string{"plugin.json", "cmd/plugin/plugin.json"} {
+		t.Run(path, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join(repoRoot, filepath.FromSlash(path)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var manifest struct {
+				Capabilities struct {
+					IaCProvider struct {
+						ConfigSchema map[string]struct {
+							Fields map[string]struct {
+								Type        string `json:"type"`
+								Required    bool   `json:"required"`
+								Description string `json:"description"`
+							} `json:"fields"`
+						} `json:"configSchema"`
+					} `json:"iacProvider"`
+				} `json:"capabilities"`
+			}
+			if err := json.Unmarshal(raw, &manifest); err != nil {
+				t.Fatal(err)
+			}
+			fields := manifest.Capabilities.IaCProvider.ConfigSchema["infra.droplet"].Fields
+			for _, key := range []string{"max_monthly_usd", "max_hourly_usd"} {
+				f, ok := fields[key]
+				if !ok || f.Type != "number" || f.Required || f.Description == "" {
+					t.Fatalf("missing optional numeric droplet cap descriptor: %s", key)
+				}
+			}
+			for _, key := range []string{"size", "region"} {
+				if !strings.Contains(fields[key].Description, "max_hourly_usd") || !strings.Contains(fields[key].Description, "max_monthly_usd") {
+					t.Fatalf("missing exact cap prerequisite: %s", key)
+				}
+			}
+			if !strings.Contains(fields["max_hourly_usd"].Description, "not a duration or total-spend limit") {
+				t.Fatal("hourly descriptor confuses rate and duration")
+			}
+		})
 	}
 }
