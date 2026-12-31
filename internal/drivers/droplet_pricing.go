@@ -59,7 +59,7 @@ func QuoteDropletPrice(ctx context.Context, client DropletSizesClient, spec inte
 	}
 	slug, slugOK := spec.Config["size"].(string)
 	region, regionOK := spec.Config["region"].(string)
-	if !slugOK || !validPriceSlug(slug) {
+	if !slugOK || !ValidDropletSizeSlug(slug) {
 		return nil, dropletPricingInvalid("capped droplet requires an explicit size slug")
 	}
 	if !regionOK || !validPriceSlug(region) {
@@ -101,7 +101,7 @@ func LookupDropletSize(ctx context.Context, client DropletSizesClient, slug stri
 }
 
 func lookupDropletSize(ctx context.Context, client DropletSizesClient, slug string, strict bool) (*godo.Size, error) {
-	if !validPriceSlug(slug) {
+	if !ValidDropletSizeSlug(slug) {
 		return nil, dropletPricingInvalid("invalid size slug")
 	}
 	if isNilLike(client) {
@@ -147,7 +147,7 @@ func lookupDropletSize(ctx context.Context, client DropletSizesClient, slug stri
 		}
 		for _, size := range sizes {
 			if strict {
-				if !validPriceSlug(size.Slug) {
+				if !ValidDropletSizeSlug(size.Slug) {
 					return nil, sizeCatalogInvalid(strict, "row_identity", "live Sizes catalog contains invalid or duplicate rows")
 				}
 				if seen[size.Slug] {
@@ -253,12 +253,23 @@ func checkDropletPrice(price float64, capExact *big.Rat, interval, field string)
 	return nil
 }
 
+// ValidDropletSizeSlug recognizes documented opaque DigitalOcean size
+// identifiers, including the underscore used by storage-optimized sizes.
+// Region/image/other selectors retain their existing narrower grammar.
+func ValidDropletSizeSlug(slug string) bool {
+	return validPriceIdentifier(slug, true)
+}
+
 func validPriceSlug(slug string) bool {
+	return validPriceIdentifier(slug, false)
+}
+
+func validPriceIdentifier(slug string, size bool) bool {
 	if slug == "" {
 		return false
 	}
 	for _, ch := range slug {
-		if ch != '-' && (ch < 'a' || ch > 'z') && (ch < '0' || ch > '9') {
+		if ch != '-' && !(size && ch == '_') && (ch < 'a' || ch > 'z') && (ch < '0' || ch > '9') {
 			return false
 		}
 	}
