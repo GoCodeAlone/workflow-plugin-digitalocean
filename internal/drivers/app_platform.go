@@ -238,6 +238,30 @@ func (d *AppPlatformDriver) Update(ctx context.Context, ref interfaces.ResourceR
 		if specMaintenanceEnabled(current.Spec) != *archive {
 			return nil, errors.New("archive mode does not match observed maintenance enabled state")
 		}
+		// Explicit lifecycle intent already matches the observed mode. Do
+		// not fall through to an ordinary Update (including a restore with
+		// changed service fields). Re-read using the same strict typed
+		// observation as a transition, and prove both settled specs.
+		if d.archiveClient == nil || current.ID != providerID {
+			return nil, errors.New("archive requires the exact settled application and typed SDK")
+		}
+		settled, err := readTypedArchiveApp(ctx, d.archiveClient, providerID)
+		if err != nil {
+			return nil, err
+		}
+		expected := archiveWireDigest(archiveAppSpecWire{
+			AppSpec: appSpec,
+			Maintenance: archiveMaintenanceWire{
+				Enabled: *archive, Archive: *archive, OfflinePageURL: appOfflinePage(appSpec),
+			},
+		})
+		if ctx.Err() != nil || expected == "" || settled.ActiveDeployment == nil ||
+			settled.ActiveDeployment.ID != current.ActiveDeployment.ID ||
+			observedArchiveDigest(current.Spec) != expected ||
+			archiveHealthError(settled, *archive, nil, expected) != nil {
+			return nil, errors.New("archive same-state observation differs from the authorized settled specification")
+		}
+		return appOutput(settled), nil
 	}
 	if currentArchive || (activeKnown && activeArchive) {
 		return nil, errors.New("restore the archived application explicitly before other updates")
