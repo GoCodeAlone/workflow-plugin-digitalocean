@@ -278,16 +278,36 @@ func (t guardedRegistryTransport) RoundTrip(req *http.Request) (*http.Response, 
 		}
 		for _, raw := range tags {
 			var row map[string]json.RawMessage
-			if json.Unmarshal(raw, &row) != nil || !registryCensusCanonicalKeys(row, "registry_name", "repository", "tag", "manifest_digest") {
-				return fail("page", "row_identity")
+			if json.Unmarshal(raw, &row) != nil || row == nil {
+				return fail("page", "row_shape")
 			}
-			if r.operation != "census" && !registryCensusCanonicalKeys(row, "updated_at") {
-				return fail("page", "row_identity")
+			if !registryCensusCanonicalKeys(row, "registry_name", "repository", "tag", "manifest_digest") ||
+				(r.operation != "census" && !registryCensusCanonicalKeys(row, "updated_at")) {
+				return fail("page", "row_field_alias")
 			}
-			for _, key := range []string{"registry_name", "repository", "tag", "manifest_digest"} {
-				if _, present := row[key]; !present {
-					return fail("page", "row_identity")
+			// The named list endpoint documents both scope echoes as
+			// optional. Only true absence is allowed, under the exact
+			// authenticated registry/repository request verified above.
+			// A supplied echo must be canonical, nonnull and exact.
+			for _, scope := range []struct{ key, expected string }{
+				{"registry_name", r.registry}, {"repository", r.repository},
+			} {
+				if raw, present := row[scope.key]; present {
+					var value *string
+					if json.Unmarshal(raw, &value) != nil || value == nil || *value == "" {
+						return fail("page", "row_scope_shape")
+					}
+					if *value != scope.expected {
+						return fail("page", "row_scope_mismatch")
+					}
 				}
+			}
+			var tag, digest string
+			if json.Unmarshal(row["tag"], &tag) != nil || !registryTagPattern.MatchString(tag) {
+				return fail("page", "row_tag_invalid")
+			}
+			if json.Unmarshal(row["manifest_digest"], &digest) != nil || !registryDigestPattern.MatchString(digest) {
+				return fail("page", "row_digest_invalid")
 			}
 		}
 	}
@@ -428,9 +448,25 @@ func collectRegistryTags(ctx context.Context, r guardedRegistryRequest, newClien
 			return empty, registryCensusFailure{"page", "page_links"}
 		}
 		for _, row := range tags {
-			if row == nil || row.RegistryName != r.registry || row.Repository != r.repository ||
-				!registryTagPattern.MatchString(row.Tag) || !registryDigestPattern.MatchString(row.ManifestDigest) || seen[row.Tag] {
-				return empty, registryCensusFailure{"page", "row_identity"}
+			if row == nil {
+				return empty, registryCensusFailure{"page", "row_shape"}
+			}
+			// The guarded raw transport rejects every supplied empty,
+			// null, aliased or foreign scope echo. The SDK's empty string
+			// therefore means omitted here; scope is the verified named
+			// request, not a guessed or provider-controlled default.
+			if (row.RegistryName != "" && row.RegistryName != r.registry) ||
+				(row.Repository != "" && row.Repository != r.repository) {
+				return empty, registryCensusFailure{"page", "row_scope_mismatch"}
+			}
+			if !registryTagPattern.MatchString(row.Tag) {
+				return empty, registryCensusFailure{"page", "row_tag_invalid"}
+			}
+			if !registryDigestPattern.MatchString(row.ManifestDigest) {
+				return empty, registryCensusFailure{"page", "row_digest_invalid"}
+			}
+			if seen[row.Tag] {
+				return empty, registryCensusFailure{"page", "row_duplicate"}
 			}
 			seen[row.Tag] = true
 			digests[row.ManifestDigest] = true
