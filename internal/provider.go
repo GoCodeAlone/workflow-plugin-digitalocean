@@ -141,7 +141,9 @@ func (p *DOProvider) Capabilities() []interfaces.IaCCapabilityDeclaration {
 		{ResourceType: "infra.firewall", Tier: 1, Operations: ops},
 		{ResourceType: "infra.dns", Tier: 1, Operations: ops},
 		{ResourceType: "infra.storage", Tier: 1, Operations: ops},
-		{ResourceType: "infra.spaces_key", Tier: 1, Operations: noScale},
+		// Semantic wire capability: this exact resource has a bounded complete
+		// inventory implementation that never returns partial success.
+		{ResourceType: "infra.spaces_key", Tier: 1, Operations: []string{"create", "read", "update", "delete", "enumerate_all_complete"}},
 		{ResourceType: "infra.registry", Tier: 2, Operations: ops},
 		{ResourceType: "infra.certificate", Tier: 1, Operations: ops},
 		{ResourceType: "infra.droplet", Tier: 1, Operations: ops},
@@ -755,70 +757,6 @@ func (p *DOProvider) enumerateAllDNS(ctx context.Context) ([]*interfaces.Resourc
 			// incomplete state import. Sister paginator enumerateAllSpacesKeys
 			// takes this same return-on-error stance.
 			return nil, fmt.Errorf("digitalocean: EnumerateAll infra.dns: parse current page: %w", err)
-		}
-		opt.Page = page + 1
-	}
-	return all, nil
-}
-
-// enumerateAllSpacesKeys paginates GET /v2/spaces/keys via godo's SpacesKeys.List
-// using ListOptions{Page,PerPage:200}; loop terminates when godo signals the
-// last page (Links.Pages == nil || Pages.Next == ""). Each *ResourceOutput
-// carries the name + access_key + created_at + grants so the audit/prune CLIs
-// can filter by age or grant scope without an extra Get per key.
-//
-// ProviderID is set to AccessKey to match SpacesKeyDriver.Create's contract
-// (sister driver in internal/drivers/spaces_key.go) — keeps Read/Delete
-// dispatch consistent across the lifecycle.
-func (p *DOProvider) enumerateAllSpacesKeys(ctx context.Context) ([]*interfaces.ResourceOutput, error) {
-	var all []*interfaces.ResourceOutput
-	opt := &godo.ListOptions{Page: 1, PerPage: 200}
-	for {
-		keys, resp, err := p.client.SpacesKeys.List(ctx, opt)
-		if err != nil {
-			return nil, fmt.Errorf("digitalocean: EnumerateAll spaces_key: list page=%d: %w", opt.Page, err)
-		}
-		for _, k := range keys {
-			if k == nil {
-				continue
-			}
-			outputs := map[string]any{
-				"name":       k.Name,
-				"access_key": k.AccessKey,
-				"created_at": k.CreatedAt,
-			}
-			// grantsToMaps returns nil for empty/nil input — omit the key
-			// entirely in that case so the docstring matches reality and
-			// downstream consumers can use map-presence as the "has any
-			// grants" signal.
-			if g := grantsToMaps(k.Grants); g != nil {
-				outputs["grants"] = g
-			}
-			all = append(all, &interfaces.ResourceOutput{
-				Name:       k.Name,
-				Type:       "infra.spaces_key",
-				ProviderID: k.AccessKey, // godo identifier — used by Read/Delete
-				Outputs:    outputs,
-				Sensitive:  map[string]bool{"access_key": true},
-				// Spaces keys don't have a lifecycle status in the godo API;
-				// use "active" as the canonical "exists and usable" marker
-				// to match SpacesKeyDriver.Create (internal/drivers/spaces_key.go)
-				// and the sister bucket driver (internal/drivers/spaces.go).
-				Status: "active",
-			})
-		}
-		if resp == nil || resp.Links == nil || resp.Links.Pages == nil || resp.Links.Pages.Next == "" {
-			break
-		}
-		page, err := resp.Links.CurrentPage()
-		if err != nil {
-			// Propagate the error rather than break-with-partial-result.
-			// Silent break would cause prune/audit-keys to miss orphan keys
-			// past the failed page boundary, leaving valid credentials in
-			// place against DO indefinitely. Sister paginators (droplets,
-			// volumes, databases) in EnumerateByTag take this same return-
-			// on-error stance — match that contract.
-			return nil, fmt.Errorf("digitalocean: EnumerateAll spaces_key: parse next page: %w", err)
 		}
 		opt.Page = page + 1
 	}

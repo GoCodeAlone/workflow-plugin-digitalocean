@@ -68,10 +68,21 @@ func runInspect(ctx context.Context, args []string, base http.RoundTripper, out 
 	return nil
 }
 
-type inspectTransport struct{ base http.RoundTripper }
+type inspectTransport struct {
+	base http.RoundTripper
+	// Empty origin retains the fixed public API used by the plugin CLI.
+	// The existing initialized SDK client supplies its trusted origin only
+	// for internal typed inventory reads (no CLI or config URL override).
+	originScheme, originHost, onlyPath string
+}
 
 func (t inspectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.Method != http.MethodGet || req.URL.Scheme != "https" || req.URL.Host != "api.digitalocean.com" || req.URL.User != nil {
+	scheme, host := "https", "api.digitalocean.com"
+	if t.originScheme != "" && t.originHost != "" {
+		scheme, host = t.originScheme, t.originHost
+	}
+	if req.Method != http.MethodGet || req.URL.Scheme != scheme || req.URL.Host != host || req.URL.User != nil ||
+		(t.onlyPath != "" && req.URL.Path != t.onlyPath) {
 		return nil, errInspect
 	}
 	resp, err := t.base.RoundTrip(req)
@@ -102,7 +113,7 @@ func (t inspectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	} else if resp.StatusCode == http.StatusOK {
 		switch req.URL.Path {
-		case "/v2/droplets", "/v2/sizes":
+		case "/v2/droplets", "/v2/sizes", "/v2/spaces/keys":
 			// Meta.Total's Go zero value alone cannot prove a complete
 			// census. Inspection requires an explicit integer on every page.
 			var meta map[string]json.RawMessage

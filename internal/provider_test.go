@@ -732,8 +732,9 @@ func TestProvider_EnumerateAll_SpacesKeys(t *testing.T) {
 						map[string]any{"name": "key-b", "access_key": "AK_B", "created_at": "2026-05-02T00:00:00Z"},
 					},
 					"links": map[string]any{
-						"pages": map[string]any{"next": srv.URL + "/v2/spaces/keys?page=2"},
+						"pages": map[string]any{"next": "/v2/spaces/keys?page=2"},
 					},
+					"meta": map[string]any{"total": 3},
 				})
 				return
 			}
@@ -741,6 +742,7 @@ func TestProvider_EnumerateAll_SpacesKeys(t *testing.T) {
 				"keys": []any{
 					map[string]any{"name": "key-c", "access_key": "AK_C", "created_at": "2026-05-03T00:00:00Z"},
 				},
+				"meta": map[string]any{"total": 3},
 			})
 			return
 		}
