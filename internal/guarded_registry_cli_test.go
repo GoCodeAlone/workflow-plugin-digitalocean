@@ -317,6 +317,7 @@ func TestGuardedRegistryBoundedPagedTagCensus(t *testing.T) {
 		{"early_target_requires_complete", "tag-000", "", true, true, 2},
 		{"complete_absence", "absent", "", true, false, 2},
 		{"page_only_links", "tag-310", "page_only_links", true, true, 2},
+		{"optional_scope_across_pages", "tag-310", "optional_scope", true, true, 2},
 		{"missing_next", "absent", "missing_next", false, false, 1},
 		{"foreign_next", "absent", "foreign_next", false, false, 1},
 		{"repeated_next", "absent", "repeated_next", false, false, 1},
@@ -325,6 +326,7 @@ func TestGuardedRegistryBoundedPagedTagCensus(t *testing.T) {
 		{"bounded_total", "absent", "bounded_total", false, false, 1},
 		{"changed_total", "tag-000", "changed_total", false, false, 2},
 		{"duplicate_cross_page", "tag-000", "duplicate", false, false, 2},
+		{"duplicate_cross_page_omitted_scope", "tag-000", "duplicate_omitted_scope", false, false, 2},
 		{"foreign_row", "tag-000", "foreign_row", false, false, 2},
 		{"short_final", "tag-000", "short_final", false, false, 2},
 		{"unexpected_final_next", "tag-000", "final_next", false, false, 2},
@@ -398,11 +400,19 @@ func TestGuardedRegistryBoundedPagedTagCensus(t *testing.T) {
 					if tc.defect == "duplicate" {
 						rows[0] = row(0)
 					}
+					if tc.defect == "duplicate_omitted_scope" {
+						rows[0] = strings.Replace(row(0), `"registry_name":"sample-registry","repository":"sample-repo",`, "", 1)
+					}
 					if tc.defect == "foreign_row" {
 						rows[0] = strings.Replace(rows[0], "sample-repo", "foreign-repo", 1)
 					}
 					if tc.defect == "alias_row" {
 						rows[0] = strings.Replace(rows[0], "registry_name", "Registry_Name", 1)
+					}
+				}
+				if tc.defect == "optional_scope" {
+					for i := range rows {
+						rows[i] = strings.Replace(rows[i], `"registry_name":"sample-registry","repository":"sample-repo",`, "", 1)
 					}
 				}
 				if tc.defect == "page_only_links" {
@@ -445,8 +455,12 @@ func TestGuardedRegistryBoundedPagedTagCensus(t *testing.T) {
 					want = registryCensusFailure{"page", "page_total"}
 				case "bounded_total":
 					want = registryCensusFailure{"page", "page_bound"}
-				case "duplicate", "foreign_row", "alias_row":
-					want = registryCensusFailure{"page", "row_identity"}
+				case "duplicate", "duplicate_omitted_scope":
+					want = registryCensusFailure{"page", "row_duplicate"}
+				case "foreign_row":
+					want = registryCensusFailure{"page", "row_scope_mismatch"}
+				case "alias_row":
+					want = registryCensusFailure{"page", "row_field_alias"}
 				case "failed_second":
 					want = registryCensusFailure{"request", "http_authorization"}
 				case "missing_total", "null_total", "duplicate_total":
