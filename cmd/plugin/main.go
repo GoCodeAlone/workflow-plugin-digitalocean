@@ -12,7 +12,10 @@
 package main
 
 import (
+	"context"
 	_ "embed"
+	"fmt"
+	"os"
 
 	"github.com/GoCodeAlone/workflow-plugin-digitalocean/internal"
 	sdk "github.com/GoCodeAlone/workflow/plugin/external/sdk"
@@ -25,6 +28,17 @@ import (
 var pluginJSON []byte
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--wfctl-cli" {
+		if len(os.Args) < 4 || os.Args[2] != "digitalocean" || os.Args[3] != "inspect" {
+			fmt.Fprintln(os.Stderr, "digitalocean: expected inspect command")
+			os.Exit(1)
+		}
+		if err := internal.RunInspectCLI(context.Background(), os.Args[4:], os.Getenv("DIGITALOCEAN_TOKEN"), os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	sdk.ServeIaCPlugin(internal.NewIaCServer(), sdk.IaCServeOptions{
 		ManifestProvider: sdk.MustEmbedManifest(pluginJSON),
 		BuildVersion:     sdk.ResolveBuildVersion(internal.Version),

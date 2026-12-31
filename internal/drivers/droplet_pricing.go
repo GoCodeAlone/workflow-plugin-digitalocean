@@ -65,55 +65,9 @@ func QuoteDropletPrice(ctx context.Context, client DropletSizesClient, spec inte
 	if !regionOK || !validPriceSlug(region) {
 		return nil, dropletPricingInvalid("capped droplet requires an explicit region slug")
 	}
-	if isNilLike(client) {
-		return nil, dropletPricingInvalid("live Sizes client is required for capped droplets")
-	}
-	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-	defer cancel()
-	var selected *godo.Size
-	rows := 0
-	for page := 1; ; page++ {
-		if err := ctx.Err(); err != nil {
-			return nil, dropletPricingAPIError(err)
-		}
-		sizes, response, err := client.List(ctx, &godo.ListOptions{Page: page, PerPage: 200})
-		if err != nil {
-			return nil, dropletPricingAPIError(err)
-		}
-		rows += len(sizes)
-		for _, size := range sizes {
-			if size.Slug != slug {
-				continue
-			}
-			if selected != nil {
-				return nil, dropletPricingInvalid("live Sizes catalog contains an ambiguous size slug")
-			}
-			copy := size
-			selected = &copy
-		}
-		next := ""
-		if response != nil && response.Links != nil && response.Links.Pages != nil {
-			next = response.Links.Pages.Next
-		}
-		if next == "" {
-			if response != nil && response.Meta != nil && response.Meta.Total != rows {
-				return nil, dropletPricingInvalid("live Sizes catalog is incomplete")
-			}
-			break
-		}
-		// Parse only the page number; never follow a server-supplied URL.
-		// All requests continue through the injected Sizes client/base URL.
-		nextURL, err := url.Parse(next)
-		if err != nil {
-			return nil, dropletPricingInvalid("live Sizes pagination is malformed")
-		}
-		nextPage, err := strconv.Atoi(nextURL.Query().Get("page"))
-		if err != nil || nextPage != page+1 || page >= 100 {
-			return nil, dropletPricingInvalid("live Sizes pagination is incomplete or cyclic")
-		}
-	}
-	if selected == nil {
-		return nil, dropletPricingInvalid("selected size is absent from the live Sizes catalog")
+	selected, err := lookupDropletSize(ctx, client, slug, false)
+	if err != nil {
+		return nil, err
 	}
 	if !selected.Available || !slices.Contains(selected.Regions, region) {
 		return nil, dropletPricingInvalid("selected size is not available in the selected region")
@@ -136,6 +90,124 @@ func QuoteDropletPrice(ctx context.Context, client DropletSizesClient, spec inte
 		quote.HourlyUSD, quote.MaxHourlyUSD = selected.PriceHourly, hourlyCap
 	}
 	return quote, nil
+}
+
+// LookupDropletSize observes one unique size in the complete bounded catalog.
+// Inspection requires explicit stable totals and unique rows across all pages.
+// The same internal traversal serves legacy pricing admission. A returned
+// size is diagnostic metadata, not authorization for later mutation.
+func LookupDropletSize(ctx context.Context, client DropletSizesClient, slug string) (*godo.Size, error) {
+	return lookupDropletSize(ctx, client, slug, true)
+}
+
+func lookupDropletSize(ctx context.Context, client DropletSizesClient, slug string, strict bool) (*godo.Size, error) {
+	if !validPriceSlug(slug) {
+		return nil, dropletPricingInvalid("invalid size slug")
+	}
+	if isNilLike(client) {
+		return nil, dropletPricingInvalid("live Sizes client is required for capped droplets")
+	}
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	var selected *godo.Size
+	rows := 0
+	var total *int
+	first := true
+	seen := make(map[string]bool)
+	for page := 1; ; page++ {
+		if err := ctx.Err(); err != nil {
+			return nil, dropletPricingAPIError(err)
+		}
+		sizes, response, err := client.List(ctx, &godo.ListOptions{Page: page, PerPage: 200})
+		if err != nil {
+			return nil, dropletPricingAPIError(err)
+		}
+		if len(sizes) > 200 {
+			return nil, dropletPricingInvalid("live Sizes page exceeds requested bound")
+		}
+		var observed *int
+		if response != nil && response.Meta != nil {
+			n := response.Meta.Total
+			if n < 0 || n > 20000 {
+				return nil, dropletPricingInvalid("live Sizes catalog total is invalid")
+			}
+			observed = &n
+		}
+		if strict && observed == nil {
+			return nil, dropletPricingInvalid("live Sizes catalog total is missing")
+		}
+		if first {
+			total, first = observed, false
+		} else if (total == nil) != (observed == nil) || (total != nil && *total != *observed) {
+			return nil, dropletPricingInvalid("live Sizes catalog total changed")
+		}
+		rows += len(sizes)
+		if total != nil && rows > *total {
+			return nil, dropletPricingInvalid("live Sizes catalog is incomplete")
+		}
+		for _, size := range sizes {
+			if strict {
+				if !validPriceSlug(size.Slug) || seen[size.Slug] {
+					return nil, dropletPricingInvalid("live Sizes catalog contains invalid or duplicate rows")
+				}
+				seen[size.Slug] = true
+			}
+			if size.Slug != slug {
+				continue
+			}
+			if selected != nil {
+				return nil, dropletPricingInvalid("live Sizes catalog contains an ambiguous size slug")
+			}
+			copy := size
+			selected = &copy
+		}
+		next := ""
+		if response != nil && response.Links != nil && response.Links.Pages != nil {
+			next = response.Links.Pages.Next
+		}
+		if next == "" {
+			if total != nil && *total != rows {
+				return nil, dropletPricingInvalid("live Sizes catalog is incomplete")
+			}
+			break
+		}
+		// Parse only the page number; never follow a server-supplied URL.
+		// All requests continue through the injected Sizes client/base URL.
+		if !ValidCatalogNext(next, "/v2/sizes", "", page, 200) || page >= 100 || len(sizes) == 0 || (total != nil && rows >= *total) {
+			return nil, dropletPricingInvalid("live Sizes pagination is incomplete or cyclic")
+		}
+	}
+	if selected == nil {
+		return nil, dropletPricingInvalid("selected size is absent from the live Sizes catalog")
+	}
+	return selected, nil
+}
+
+// ValidCatalogNext validates continuation metadata without using it as a
+// request URL. Callers construct all actual SDK requests themselves.
+func ValidCatalogNext(next, path, tag string, page, perPage int) bool {
+	u, err := url.Parse(next)
+	if err != nil || u.User != nil || u.Fragment != "" || u.Opaque != "" ||
+		(u.Scheme != "" || u.Host != "") && (u.Scheme != "https" || u.Host != "api.digitalocean.com") ||
+		u.Path != path || u.RawPath != "" {
+		return false
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil || len(q["page"]) != 1 || q.Get("page") != strconv.Itoa(page+1) {
+		return false
+	}
+	if values, ok := q["per_page"]; ok && (len(values) != 1 || values[0] != strconv.Itoa(perPage)) {
+		return false
+	}
+	if values, ok := q["tag_name"]; ok && (tag == "" || len(values) != 1 || values[0] != tag) {
+		return false
+	}
+	for key := range q {
+		if key != "page" && key != "per_page" && key != "tag_name" {
+			return false
+		}
+	}
+	return true
 }
 
 func checkDropletPrice(price float64, capExact *big.Rat, interval, field string) error {

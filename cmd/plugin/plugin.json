@@ -73,6 +73,12 @@
   },
   "capabilities": {
     "configProvider": false,
+    "cliCommands": [
+      {
+        "name": "digitalocean",
+        "description": "Read-only DigitalOcean resource and catalog inspection"
+      }
+    ],
     "moduleTypes": [
       "iac.provider"
     ],
