@@ -135,8 +135,8 @@ func runGuardedAppCLI(parent context.Context, args []string, transport http.Roun
 // The plan command is read-only. Only closed labels, never raw provider
 // responses, paths or underlying errors, may cross this diagnostic boundary.
 type guardedAppPlanRefusalEnvelope struct {
-	Version string `json:"version"`
-	Stage string `json:"stage"`
+	Version  string `json:"version"`
+	Stage    string `json:"stage"`
 	Category string `json:"category"`
 }
 
@@ -162,7 +162,7 @@ func guardedAppPlanRefusal(out io.Writer, err error) error {
 			return refuseGuardedAppPlan(out, failure.Stage, guardedReadCategory(err))
 		case "projection":
 			switch failure.Category {
-			case "raw_app_shape", "app_identity", "active_pointer", "deployment_identity", "preimage_digest", "pointer_digest", "secret_envelope", "component_shape", "image_selector", "env_pin", "edit_shape", "postimage_digest":
+			case "raw_app_shape", "app_identity", "active_pointer", "deployment_identity", "preimage_digest", "pointer_digest", "secret_envelope", "component_shape", "image_selector", "env_pin", "env_pin_intent", "env_pin_shape", "env_pin_type", "env_pin_scope", "env_pin_value", "env_pin_missing", "env_pin_duplicate", "env_pin_location", "env_pin_span", "env_pin_shared_scope", "edit_shape", "postimage_digest":
 				return refuseGuardedAppPlan(out, "projection", failure.Category)
 			}
 		}
