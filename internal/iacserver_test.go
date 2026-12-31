@@ -110,7 +110,16 @@ func TestDOIaCProviderRequiredServer_AllRPCs(t *testing.T) {
 		t.Errorf("Capabilities len = %d, want 18 (one per DO resource type)", len(got))
 	}
 	hasContainerService := false
+	completeDeclarations := 0
 	for _, c := range got {
+		for _, operation := range c.GetOperations() {
+			if operation == "enumerate_all_complete" {
+				completeDeclarations++
+				if c.GetResourceType() != "infra.spaces_key" {
+					t.Errorf("unqualified resource %q advertises complete enumeration", c.GetResourceType())
+				}
+			}
+		}
 		if c.GetResourceType() == "infra.container_service" {
 			hasContainerService = true
 			if len(c.GetOperations()) == 0 {
@@ -120,6 +129,9 @@ func TestDOIaCProviderRequiredServer_AllRPCs(t *testing.T) {
 	}
 	if !hasContainerService {
 		t.Errorf("Capabilities missing infra.container_service")
+	}
+	if completeDeclarations != 1 {
+		t.Errorf("complete enumeration declarations = %d, want exactly one Spaces key declaration", completeDeclarations)
 	}
 
 	// Optional service registration smoke test: the typed Enumerator
