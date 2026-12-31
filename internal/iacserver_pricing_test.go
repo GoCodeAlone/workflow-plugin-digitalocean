@@ -124,6 +124,89 @@ func TestDOIaCServer_DropletPricingCancellation(t *testing.T) {
 	}
 }
 
+// Exercise the server method directly as well as the mounted gRPC test above.
+// A client can independently observe its own deadline, masking a server that
+// incorrectly returns a diagnostic response with OK status on cancellation.
+func TestDOIaCServer_DropletPricingCancellationAtServerBoundary(t *testing.T) {
+	var calls atomic.Int32
+	started, interrupted, release := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Method != http.MethodGet || r.URL.Path != "/v2/sizes" {
+			t.Error("unexpected pricing request")
+		}
+		close(started)
+		select {
+		case <-r.Context().Done():
+			close(interrupted)
+		case <-release:
+		}
+	}))
+	t.Cleanup(func() { close(release); srv.Close() })
+	p := NewDOProvider()
+	if err := p.Initialize(contextWithPricingHTTPClient(t, srv), map[string]any{"token": "fake", "region": "nyc3"}); err != nil {
+		t.Fatal(err)
+	}
+	server := newDOIaCServer(p)
+	plan := &interfaces.IaCPlan{Actions: []interfaces.PlanAction{{Action: "create", Resource: interfaces.ResourceSpec{Name: "host", Type: "infra.droplet", Config: map[string]any{"size": "s-2vcpu-4gb", "region": "nyc3", "max_monthly_usd": 24}}}}}
+	wirePlan, err := planToPB(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := &pb.ValidatePlanRequest{Plan: wirePlan}
+	t.Run("already_canceled", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		response, err := server.ValidatePlan(ctx, req)
+		if response != nil || status.Code(err) != codes.Canceled || calls.Load() != 0 {
+			t.Fatalf("canceled RPC returned response=%v code=%v HTTP calls=%d", response != nil, status.Code(err), calls.Load())
+		}
+	})
+	t.Run("already_expired", func(t *testing.T) {
+		ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+		defer cancel()
+		response, err := server.ValidatePlan(ctx, req)
+		if response != nil || status.Code(err) != codes.DeadlineExceeded || calls.Load() != 0 {
+			t.Fatalf("expired RPC returned response=%v code=%v HTTP calls=%d", response != nil, status.Code(err), calls.Load())
+		}
+	})
+	t.Run("canceled_during_provider_lookup", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		type result struct {
+			response *pb.ValidatePlanResponse
+			err      error
+		}
+		returned := make(chan result, 1)
+		go func() {
+			response, err := server.ValidatePlan(ctx, req)
+			returned <- result{response, err}
+		}()
+		select {
+		case <-started:
+		case <-time.After(iacServerTestRPCDeadline):
+			t.Fatal("fixture never reached pricing provider")
+		}
+		cancel()
+		select {
+		case got := <-returned:
+			if got.response != nil || status.Code(got.err) != codes.Canceled {
+				t.Fatalf("interrupted RPC returned response=%v code=%v", got.response != nil, status.Code(got.err))
+			}
+		case <-time.After(iacServerTestRPCDeadline):
+			t.Fatal("direct server did not terminate")
+		}
+		select {
+		case <-interrupted:
+		case <-time.After(iacServerTestRPCDeadline):
+			t.Fatal("server cancellation did not reach pricing HTTP request")
+		}
+		if calls.Load() != 1 {
+			t.Fatalf("pricing requests=%d, want 1", calls.Load())
+		}
+	})
+}
+
 func TestDOIaCServer_DropletHourlyCapCanonicalWire(t *testing.T) {
 	var over atomic.Bool
 	var quotes, creates atomic.Int32

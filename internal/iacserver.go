@@ -32,6 +32,7 @@ import (
 
 	"github.com/GoCodeAlone/workflow/interfaces"
 	pb "github.com/GoCodeAlone/workflow/plugin/external/proto"
+	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -446,10 +447,13 @@ func (s *doIaCServer) RepairDirtyMigration(ctx context.Context, req *pb.RepairDi
 	return &pb.RepairDirtyMigrationResponse{Result: migrationRepairResultToPB(result)}, nil
 }
 
-// ValidatePlan satisfies pb.IaCProviderValidatorServer. Note the Go
-// interface returns []PlanDiagnostic only (no error); this method
-// therefore never errors at the gRPC layer beyond marshalling failures.
+// ValidatePlan reports ordinary validation failures as diagnostics, but a
+// canceled RPC is a transport failure, not a completed validation. The Go
+// provider interface is diagnostic-only and cannot own that distinction.
 func (s *doIaCServer) ValidatePlan(ctx context.Context, req *pb.ValidatePlanRequest) (*pb.ValidatePlanResponse, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, status.FromContextError(err).Err()
+	}
 	plan, err := planFromPB(req.GetPlan())
 	if err != nil {
 		return nil, fmt.Errorf("digitalocean iacserver: decode ValidatePlan plan: %w", err)
@@ -463,6 +467,12 @@ func (s *doIaCServer) ValidatePlan(ctx context.Context, req *pb.ValidatePlanRequ
 			Field:    d.Field,
 			Message:  d.Message,
 		})
+	}
+	// Pricing lookup may have returned a diagnostic after the inbound RPC
+	// deadline/cancellation interrupted its HTTP request. Never send OK in
+	// that case, even if the client-side cancellation handler has not run yet.
+	if err := ctx.Err(); err != nil {
+		return nil, status.FromContextError(err).Err()
 	}
 	return &pb.ValidatePlanResponse{Diagnostics: out}, nil
 }
