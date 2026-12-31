@@ -5,10 +5,13 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -185,7 +188,7 @@ func TestGuardedRegistryCompleteNamedTagCensus(t *testing.T) {
 				t.Fatal("not exactly one provider census")
 			}
 			if !tc.valid {
-				if err != errGuardedRegistry || out.Len() != 0 {
+				if !errors.Is(err, errGuardedRegistry) || out.Len() != 0 {
 					t.Fatal("incomplete evidence treated as absence")
 				}
 				return
@@ -211,8 +214,15 @@ func TestGuardedRegistryArgumentRefusal(t *testing.T) {
 		{"credentials", "--registry", "sample", "--mode", "read-write", "--expiry-seconds", "3601", "--docker-config-dir", "/tmp/owned"},
 	} {
 		var out bytes.Buffer
-		if RunGuardedRegistryCLI(context.Background(), args, "synthetic-token", &out) != errGuardedRegistryArgs || out.Len() != 0 {
+		if RunGuardedRegistryCLI(context.Background(), args, "synthetic-token", &out) != errGuardedRegistryArgs {
 			t.Fatal("invalid CLI arguments accepted")
+		}
+		want := ""
+		if args[0] == "census" {
+			want = "{\"version\":\"digitalocean.guarded-registry-census-refusal.v1\",\"stage\":\"invocation\",\"category\":\"invalid_arguments\"}\n"
+		}
+		if out.String() != want {
+			t.Fatal("invalid arguments emitted unexpected evidence")
 		}
 	}
 }
@@ -285,5 +295,240 @@ func TestGuardedRegistryCredentialHandoffReplacement(t *testing.T) {
 				t.Fatal("credential written after custody loss")
 			}
 		})
+	}
+}
+
+// Actual SDK transport receives a complete synthetic two-page catalog,
+// not a reimplementation of the census. No external provider is contacted.
+func TestGuardedRegistryBoundedPagedTagCensus(t *testing.T) {
+	const path = "/v2/registries/sample-registry/repositories/sample-repo/tags"
+	const origin = "https://api.digitalocean.com"
+	digest := "sha256:" + strings.Repeat("b", 64)
+	link := func(n int) string { return fmt.Sprintf("%s%s?page=%d&per_page=200", origin, path, n) }
+	row := func(n int) string {
+		return fmt.Sprintf(`{"registry_name":"sample-registry","repository":"sample-repo","tag":"tag-%03d","manifest_digest":%q}`, n, digest)
+	}
+	for _, tc := range []struct {
+		name, target, defect string
+		valid, present       bool
+		calls                int
+	}{
+		{"target_on_last_page", "tag-310", "", true, true, 2},
+		{"early_target_requires_complete", "tag-000", "", true, true, 2},
+		{"complete_absence", "absent", "", true, false, 2},
+		{"page_only_links", "tag-310", "page_only_links", true, true, 2},
+		{"missing_next", "absent", "missing_next", false, false, 1},
+		{"foreign_next", "absent", "foreign_next", false, false, 1},
+		{"repeated_next", "absent", "repeated_next", false, false, 1},
+		{"wrong_last", "absent", "wrong_last", false, false, 1},
+		{"short_first", "absent", "short_first", false, false, 1},
+		{"bounded_total", "absent", "bounded_total", false, false, 1},
+		{"changed_total", "tag-000", "changed_total", false, false, 2},
+		{"duplicate_cross_page", "tag-000", "duplicate", false, false, 2},
+		{"foreign_row", "tag-000", "foreign_row", false, false, 2},
+		{"short_final", "tag-000", "short_final", false, false, 2},
+		{"unexpected_final_next", "tag-000", "final_next", false, false, 2},
+		{"failed_second_page", "tag-000", "failed_second", false, false, 2},
+		{"wrong_previous", "tag-000", "wrong_prev", false, false, 2},
+		{"missing_final_total", "tag-000", "missing_total", false, false, 2},
+		{"null_final_total", "tag-000", "null_total", false, false, 2},
+		{"duplicate_final_total", "tag-000", "duplicate_total", false, false, 2},
+		{"aliased_final_link", "tag-000", "alias_link", false, false, 2},
+		{"null_final_links", "tag-000", "null_links", false, false, 2},
+		{"null_final_pages", "tag-000", "null_pages", false, false, 2},
+		{"aliased_final_row", "tag-000", "alias_row", false, false, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r, ok := parseGuardedRegistryArgs([]string{"census", "--registry", "sample-registry", "--repository", "sample-repo", "--tag", tc.target})
+			if !ok {
+				t.Fatal("valid arguments refused")
+			}
+			var out bytes.Buffer
+			calls := 0
+			err := runGuardedRegistry(context.Background(), r, registryTestTransport(func(req *http.Request) (*http.Response, error) {
+				calls++
+				if req.Method != "GET" || req.URL.Scheme != "https" || req.URL.Host != "api.digitalocean.com" ||
+					req.URL.Path != path || req.URL.Query().Get("page") != strconv.Itoa(calls) || req.URL.Query().Get("per_page") != "200" || calls > 2 {
+					t.Fatal("unexpected provider request")
+				}
+				if calls == 2 && tc.defect == "failed_second" {
+					return registryTestResponse(req, 403, `{"id":"forbidden"}`), nil
+				}
+				begin, end, total := 0, 200, 311
+				pages := map[string]string{"last": link(2), "next": link(2)}
+				if calls == 2 {
+					begin, end = 200, 311
+					pages = map[string]string{"first": link(1), "prev": link(1)}
+				}
+				if calls == 1 {
+					switch tc.defect {
+					case "missing_next":
+						delete(pages, "next")
+					case "foreign_next":
+						pages["next"] = strings.Replace(link(2), origin, "https://foreign.invalid", 1)
+					case "repeated_next":
+						pages["next"] = link(1)
+					case "wrong_last":
+						pages["last"] = link(3)
+					case "short_first":
+						end--
+					case "bounded_total":
+						total = 6401
+					}
+				} else {
+					switch tc.defect {
+					case "changed_total":
+						total++
+					case "short_final":
+						end--
+					case "final_next":
+						pages["next"] = link(3)
+					case "wrong_prev":
+						pages["prev"] = link(2)
+					case "alias_link":
+						delete(pages, "prev")
+						pages["Prev"] = link(1)
+					}
+				}
+				rows := []string{}
+				for i := begin; i < end; i++ {
+					rows = append(rows, row(i))
+				}
+				if calls == 2 {
+					if tc.defect == "duplicate" {
+						rows[0] = row(0)
+					}
+					if tc.defect == "foreign_row" {
+						rows[0] = strings.Replace(rows[0], "sample-repo", "foreign-repo", 1)
+					}
+					if tc.defect == "alias_row" {
+						rows[0] = strings.Replace(rows[0], "registry_name", "Registry_Name", 1)
+					}
+				}
+				if tc.defect == "page_only_links" {
+					for k, v := range pages {
+						pages[k] = strings.TrimSuffix(v, "&per_page=200")
+					}
+				}
+				pagination, _ := json.Marshal(pages)
+				body := fmt.Sprintf(`{"tags":[%s],"meta":{"total":%d},"links":{"pages":%s}}`, strings.Join(rows, ","), total, pagination)
+				if calls == 2 {
+					switch tc.defect {
+					case "null_links":
+						body = fmt.Sprintf(`{"tags":[%s],"meta":{"total":%d},"links":null}`, strings.Join(rows, ","), total)
+					case "null_pages":
+						body = fmt.Sprintf(`{"tags":[%s],"meta":{"total":%d},"links":{"pages":null}}`, strings.Join(rows, ","), total)
+					case "missing_total":
+						body = strings.Replace(body, fmt.Sprintf(`"total":%d`, total), "", 1)
+					case "null_total":
+						body = strings.Replace(body, fmt.Sprintf(`"total":%d`, total), `"total":null`, 1)
+					case "duplicate_total":
+						body = strings.Replace(body, fmt.Sprintf(`"total":%d`, total), fmt.Sprintf(`"total":%d,"Total":%d`, total, total), 1)
+					}
+				}
+				return registryTestResponse(req, 200, body), nil
+			}), &out)
+			if calls != tc.calls {
+				t.Fatalf("unexpected request count: got %d want %d", calls, tc.calls)
+			}
+			if !tc.valid {
+				if err == nil || out.Len() != 0 {
+					t.Fatal("partial or foreign evidence produced receipt")
+				}
+				var fault registryCensusFailure
+				if !errors.As(err, &fault) {
+					t.Fatal("census refusal was not classified")
+				}
+				want := registryCensusFailure{"page", "page_links"}
+				switch tc.defect {
+				case "short_first", "short_final", "changed_total":
+					want = registryCensusFailure{"page", "page_total"}
+				case "bounded_total":
+					want = registryCensusFailure{"page", "page_bound"}
+				case "duplicate", "foreign_row", "alias_row":
+					want = registryCensusFailure{"page", "row_identity"}
+				case "failed_second":
+					want = registryCensusFailure{"request", "http_authorization"}
+				case "missing_total", "null_total", "duplicate_total":
+					want = registryCensusFailure{"request", "wire_shape"}
+				}
+				if fault != want {
+					t.Fatalf("wrong closed refusal: got %v want %v", fault, want)
+				}
+				return
+			}
+			var got registryCensus
+			if err != nil || json.Unmarshal(out.Bytes(), &got) != nil || got.Registry != "sample-registry" || got.Repository != "sample-repo" ||
+				got.Tag != tc.target || got.Total != 311 || got.Present != tc.present || (tc.present && got.ManifestDigest != digest) || (!tc.present && got.ManifestDigest != "") {
+				t.Fatal("complete two-page census did not return exact result")
+			}
+		})
+	}
+}
+
+func TestGuardedRegistryCensusCLIClosedRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		args     []string
+		category string
+	}{
+		{"invalid_arguments", []string{"census"}, "invalid_arguments"},
+		{"missing_credential", []string{"census", "--registry", "sample-registry", "--repository", "sample-repo", "--tag", "wanted"}, "credential_unavailable"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var out bytes.Buffer
+			err := RunGuardedRegistryCLI(context.Background(), tc.args, "", &out)
+			want := fmt.Sprintf(`{"version":"digitalocean.guarded-registry-census-refusal.v1","stage":"invocation","category":%q}`, tc.category) + "\n"
+			wantErr := errGuardedRegistry
+			if tc.category == "invalid_arguments" {
+				wantErr = errGuardedRegistryArgs
+			}
+			if err != wantErr || out.String() != want {
+				t.Fatal("unexpected closed invocation refusal")
+			}
+		})
+	}
+}
+
+func TestGuardedRegistryCensusCLISecondPageRefusal(t *testing.T) {
+	var out bytes.Buffer
+	calls := 0
+	digest := "sha256:" + strings.Repeat("c", 64)
+	err := runGuardedRegistryCLI(context.Background(), []string{"census", "--registry", "sample-registry", "--repository", "sample-repo", "--tag", "tag-000"}, "synthetic-token-canary", registryTestTransport(func(req *http.Request) (*http.Response, error) {
+		calls++
+		if req.Header.Get("Authorization") != "Bearer synthetic-token-canary" || req.URL.Query().Get("page") != strconv.Itoa(calls) {
+			t.Fatal("wrong synthetic owning SDK request")
+		}
+		if calls == 2 {
+			return registryTestResponse(req, 403, `{"id":"forbidden","message":"synthetic-provider-error-body-canary"}`), nil
+		}
+		rows := []string{}
+		for i := 0; i < 200; i++ {
+			rows = append(rows, fmt.Sprintf(`{"registry_name":"sample-registry","repository":"sample-repo","tag":"tag-%03d","manifest_digest":%q}`, i, digest))
+		}
+		body := fmt.Sprintf(`{"tags":[%s],"meta":{"total":201},"links":{"pages":{"next":"https://api.digitalocean.com/v2/registries/sample-registry/repositories/sample-repo/tags?page=2&per_page=200"}}}`, strings.Join(rows, ","))
+		return registryTestResponse(req, 200, body), nil
+	}), &out)
+	want := "{\"version\":\"digitalocean.guarded-registry-census-refusal.v1\",\"stage\":\"request\",\"category\":\"http_authorization\"}\n"
+	if calls != 2 || err != errGuardedRegistry || out.String() != want {
+		t.Fatal("whole CLI did not emit exact closed second-page refusal")
+	}
+}
+
+func TestGuardedRegistryCensusEncodedRepository(t *testing.T) {
+	var out bytes.Buffer
+	calls := 0
+	digest := "sha256:" + strings.Repeat("d", 64)
+	err := runGuardedRegistryCLI(context.Background(), []string{"census", "--registry", "sample-registry", "--repository", "sample/repo", "--tag", "wanted"}, "synthetic-token-canary", registryTestTransport(func(req *http.Request) (*http.Response, error) {
+		calls++
+		if req.URL.EscapedPath() != "/v2/registries/sample-registry/repositories/sample%2Frepo/tags" || req.URL.Query().Get("page") != "1" {
+			t.Fatal("nested repository not encoded in exact owning SDK path")
+		}
+		body := fmt.Sprintf(`{"tags":[{"registry_name":"sample-registry","repository":"sample/repo","tag":"wanted","manifest_digest":%q}],"meta":{"total":1}}`, digest)
+		return registryTestResponse(req, 200, body), nil
+	}), &out)
+	var got registryCensus
+	if calls != 1 || err != nil || json.Unmarshal(out.Bytes(), &got) != nil || !got.Present || got.Repository != "sample/repo" || got.ManifestDigest != digest || got.Total != 1 {
+		t.Fatal("encoded repository exact receipt unavailable")
 	}
 }
