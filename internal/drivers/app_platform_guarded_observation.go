@@ -215,12 +215,29 @@ func GuardedAppActiveDeploymentID(appRaw []byte, appID string) (string, error) {
 	return active.ID, nil
 }
 
+// GuardedAppProjectionError carries only a closed, nonsecret evidence stage.
+// It preserves the previous generic error identity and never exposes provider data.
+type GuardedAppProjectionError string
+
+const (
+	GuardedProjectionAppIdentity      GuardedAppProjectionError = "app_identity"
+	GuardedProjectionDesiredSpec      GuardedAppProjectionError = "desired_spec"
+	GuardedProjectionActiveDeployment GuardedAppProjectionError = "active_deployment"
+	GuardedProjectionOtherDeployments GuardedAppProjectionError = "other_deployments"
+	GuardedProjectionHealth           GuardedAppProjectionError = "health_shape"
+	GuardedProjectionInstances        GuardedAppProjectionError = "instances_shape"
+)
+
+func (e GuardedAppProjectionError) Error() string { return errGuardedAppImage.Error() }
+func (e GuardedAppProjectionError) Unwrap() error { return errGuardedAppImage }
+
 // ProjectGuardedAppObservation requires separately read active (and optional
 // historical) deployment objects, plus explicit health and instance arrays.
 // It does not infer healthy/complete or current desired==active from a partial
 // census; callers compare exact owner expectations and repeat the read.
 func ProjectGuardedAppObservation(appRaw, activeRaw, selectedRaw, healthRaw, instancesRaw []byte, appID, selectedID string) (GuardedAppObservation, error) {
-	refuse := func() (GuardedAppObservation, error) { return GuardedAppObservation{}, errGuardedAppImage }
+	stage := GuardedProjectionAppIdentity
+	refuse := func() (GuardedAppObservation, error) { return GuardedAppObservation{}, stage }
 	activeID, err := GuardedAppActiveDeploymentID(appRaw, appID)
 	if err != nil {
 		return refuse()
@@ -239,6 +256,7 @@ func ProjectGuardedAppObservation(appRaw, activeRaw, selectedRaw, healthRaw, ins
 		json.Unmarshal(app["default_ingress"], &result.DefaultIngress) != nil || result.DefaultIngress == "" || len(result.DefaultIngress) > 512 || !guardedIngress(result.DefaultIngress) {
 		return refuse()
 	}
+	stage = GuardedProjectionDesiredSpec
 	result.DesiredSpecSHA256, err = guardedAppHash(app["spec"])
 	if err != nil {
 		return refuse()
@@ -258,6 +276,7 @@ func ProjectGuardedAppObservation(appRaw, activeRaw, selectedRaw, healthRaw, ins
 		}
 		return got, nil
 	}
+	stage = GuardedProjectionActiveDeployment
 	result.Active, err = readDeployment(activeRaw, activeID)
 	if err != nil || result.Active.Phase != "ACTIVE" {
 		return refuse()
@@ -266,6 +285,7 @@ func ProjectGuardedAppObservation(appRaw, activeRaw, selectedRaw, healthRaw, ins
 	if err != nil || (pointer.SpecSHA256 != "" && pointer.SpecSHA256 != result.Active.SpecSHA256) {
 		return refuse()
 	}
+	stage = GuardedProjectionOtherDeployments
 	for _, slot := range []struct {
 		key string
 		out **GuardedAppDeploymentEvidence
@@ -287,6 +307,7 @@ func ProjectGuardedAppObservation(appRaw, activeRaw, selectedRaw, healthRaw, ins
 	} else if len(selectedRaw) != 0 {
 		return refuse()
 	}
+	stage = GuardedProjectionHealth
 	healthEnv, err := guardedRawObject(healthRaw)
 	if err != nil || !guardedExactKeys(healthEnv, "app_health") {
 		return refuse()
@@ -330,6 +351,7 @@ func ProjectGuardedAppObservation(appRaw, activeRaw, selectedRaw, healthRaw, ins
 		}
 		result.FunctionsComponentsPresent = len(functions) > 0
 	}
+	stage = GuardedProjectionInstances
 	instances, err := guardedRawObject(instancesRaw)
 	if err != nil || len(instances) != 1 || !guardedExactKeys(instances, "instances") {
 		return refuse()

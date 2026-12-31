@@ -25,6 +25,9 @@ var errGuardedAppUnknown = errors.New("digitalocean app-image: update outcome un
 // inspect. No raw provider response or credential enters stdout.
 func RunGuardedAppCLI(ctx context.Context, args []string, token string, out io.Writer) error {
 	if token == "" || strings.TrimSpace(token) != token {
+		if len(args) > 0 && args[0] == "observe" {
+			return refuseGuardedAppObservation(out, "invocation", "credential_unavailable")
+		}
 		return errGuardedAppCLI
 	}
 	return runGuardedAppCLI(ctx, args, &oauth2.Transport{Source: &tokenSource{token: token}, Base: http.DefaultTransport}, out)
@@ -153,6 +156,67 @@ func validGuardedAppCLIUUID(s string) bool {
 	return true
 }
 
+// Read diagnostics carry a fixed internal category only. The public error
+// text remains generic; the observation command can emit a separate typed
+// refusal on stdout while retaining its nonzero exit status.
+type guardedAppReadFailure string
+
+const (
+	guardedReadScope     guardedAppReadFailure = "request_scope"
+	guardedReadTransport guardedAppReadFailure = "transport"
+	guardedReadStatus    guardedAppReadFailure = "http_status"
+	guardedReadAuth      guardedAppReadFailure = "http_authorization"
+	guardedReadRate      guardedAppReadFailure = "http_rate_limited"
+	guardedReadWire      guardedAppReadFailure = "wire_shape"
+	guardedReadUnknown   guardedAppReadFailure = "request_unproved"
+)
+
+func (e guardedAppReadFailure) Error() string { return errGuardedAppCLI.Error() }
+func (e guardedAppReadFailure) Unwrap() error { return errGuardedAppCLI }
+
+func guardedReadCategory(err error) string {
+	var e guardedAppReadFailure
+	if errors.As(err, &e) {
+		switch e {
+		case guardedReadScope, guardedReadTransport, guardedReadStatus, guardedReadAuth, guardedReadRate, guardedReadWire, guardedReadUnknown:
+			return string(e)
+		}
+	}
+	return string(guardedReadUnknown)
+}
+
+func guardedProjectionCategory(err error) string {
+	var e drivers.GuardedAppProjectionError
+	if errors.As(err, &e) {
+		switch e {
+		case drivers.GuardedProjectionAppIdentity, drivers.GuardedProjectionDesiredSpec, drivers.GuardedProjectionActiveDeployment,
+			drivers.GuardedProjectionOtherDeployments, drivers.GuardedProjectionHealth, drivers.GuardedProjectionInstances:
+			return string(e)
+		}
+	}
+	return "projection_unproved"
+}
+
+type guardedAppObserveStage string
+
+type guardedAppObservationRefusal struct {
+	Version  string                 `json:"version"`
+	Stage    guardedAppObserveStage `json:"stage"`
+	Category string                 `json:"category"`
+}
+
+func refuseGuardedAppObservation(out io.Writer, stage guardedAppObserveStage, category string) error {
+	// All callers supply closed literals or the closed category projections.
+	// Do not write underlying errors, provider response bytes, IDs or URLs.
+	if out != nil {
+		raw, err := json.Marshal(guardedAppObservationRefusal{"digitalocean.guarded-app-observation-refusal.v1", stage, category})
+		if err == nil {
+			_, _ = out.Write(append(raw, '\n'))
+		}
+	}
+	return errGuardedAppCLI
+}
+
 type guardedAppTransport struct {
 	base                                            http.RoundTripper
 	appPath, deploymentPath, selectedDeploymentPath string
@@ -166,22 +230,32 @@ func (t *guardedAppTransport) RoundTrip(req *http.Request) (*http.Response, erro
 		req.URL.User != nil || req.URL.RawQuery != "" || req.URL.RawPath != "" ||
 		(req.URL.Path != t.appPath && req.URL.Path != t.deploymentPath && req.URL.Path != t.selectedDeploymentPath &&
 			!(t.allowCensus && (req.URL.Path == t.appPath+"/health" || req.URL.Path == t.appPath+"/instances"))) {
-		return nil, errGuardedAppCLI
+		return nil, guardedReadScope
 	}
 	if req.Method == http.MethodPut {
 		if !t.allowPut || req.URL.Path != t.appPath || !t.putAttempted.CompareAndSwap(false, true) {
-			return nil, errGuardedAppCLI
+			return nil, guardedReadScope
 		}
 	} else if req.Method != http.MethodGet {
-		return nil, errGuardedAppCLI
+		return nil, guardedReadScope
 	}
 	resp, err := t.base.RoundTrip(req)
 	if err != nil || resp == nil || resp.Body == nil {
-		return nil, errGuardedAppCLI
+		return nil, guardedReadTransport
 	}
 	raw, ok := drivers.ReadBoundedJSONObject(resp.Body, drivers.ProviderWireBodyLimit)
-	if !ok || resp.StatusCode != http.StatusOK {
-		return nil, errGuardedAppCLI
+	if resp.StatusCode != http.StatusOK {
+		switch resp.StatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return nil, guardedReadAuth
+		case http.StatusTooManyRequests:
+			return nil, guardedReadRate
+		default:
+			return nil, guardedReadStatus
+		}
+	}
+	if !ok {
+		return nil, guardedReadWire
 	}
 	resp.Body = io.NopCloser(bytes.NewReader(raw))
 	return resp, nil
@@ -199,8 +273,15 @@ func (b *guardedAppBackend) raw(ctx context.Context, method, path string, body a
 	}
 	var out json.RawMessage
 	resp, err := b.client.Do(ctx, req, &out)
-	if err != nil || resp == nil || resp.StatusCode != http.StatusOK || !drivers.ValidStrictJSONObject(out) {
-		return nil, errGuardedAppCLI
+	if err != nil {
+		var fault guardedAppReadFailure
+		if errors.As(err, &fault) {
+			return nil, fault
+		}
+		return nil, guardedReadUnknown
+	}
+	if resp == nil || resp.StatusCode != http.StatusOK || !drivers.ValidStrictJSONObject(out) {
+		return nil, guardedReadWire
 	}
 	return out, nil
 }
@@ -233,16 +314,16 @@ func (b *guardedAppBackend) UpdateAppSpec(ctx context.Context, id string, spec [
 
 func runGuardedAppObserve(parent context.Context, args []string, base http.RoundTripper, out io.Writer) error {
 	if len(args) != 2 && len(args) != 4 {
-		return errGuardedAppCLI
+		return refuseGuardedAppObservation(out, "invocation", "invalid_arguments")
 	}
 	if args[0] != "--app" || !validGuardedAppCLIUUID(args[1]) {
-		return errGuardedAppCLI
+		return refuseGuardedAppObservation(out, "invocation", "invalid_arguments")
 	}
 	appID := args[1]
 	selectedID := ""
 	if len(args) == 4 {
 		if args[2] != "--deployment" || !validGuardedAppCLIUUID(args[3]) {
-			return errGuardedAppCLI
+			return refuseGuardedAppObservation(out, "invocation", "invalid_arguments")
 		}
 		selectedID = args[3]
 	}
@@ -257,17 +338,17 @@ func runGuardedAppObserve(parent context.Context, args []string, base http.Round
 	b := &guardedAppBackend{client: client, appID: appID}
 	app, err := b.ReadApp(ctx, appID)
 	if err != nil {
-		return errGuardedAppCLI
+		return refuseGuardedAppObservation(out, "app_read", guardedReadCategory(err))
 	}
 	activeID, err := drivers.GuardedAppActiveDeploymentID(app, appID)
 	if err != nil || !validGuardedAppCLIUUID(activeID) {
-		return errGuardedAppCLI
+		return refuseGuardedAppObservation(out, "active_id", "app_identity")
 	}
 	guard.deploymentPath = appPath + "/deployments/" + activeID
 	b.deploymentID = activeID
 	active, err := b.ReadDeployment(ctx, appID, activeID)
 	if err != nil {
-		return errGuardedAppCLI
+		return refuseGuardedAppObservation(out, "active_deployment", guardedReadCategory(err))
 	}
 	var selected []byte
 	if selectedID != "" {
@@ -276,36 +357,42 @@ func runGuardedAppObserve(parent context.Context, args []string, base http.Round
 		} else {
 			selected, err = b.raw(ctx, http.MethodGet, guard.selectedDeploymentPath, nil)
 			if err != nil {
-				return errGuardedAppCLI
+				return refuseGuardedAppObservation(out, "selected_deployment", guardedReadCategory(err))
 			}
 		}
 	}
 	health, err := b.raw(ctx, http.MethodGet, appPath+"/health", nil)
 	if err != nil {
-		return errGuardedAppCLI
+		return refuseGuardedAppObservation(out, "health_read", guardedReadCategory(err))
 	}
 	instances, err := b.raw(ctx, http.MethodGet, appPath+"/instances", nil)
 	if err != nil {
-		return errGuardedAppCLI
+		return refuseGuardedAppObservation(out, "instances_read", guardedReadCategory(err))
 	}
 	// Bracket the non-atomic census with a second exact app/active pointer
 	// observation. The caller still repeats the complete paired census for
 	// eligibility and termination proof.
 	finalApp, err := b.ReadApp(ctx, appID)
 	if err != nil {
-		return errGuardedAppCLI
+		return refuseGuardedAppObservation(out, "app_reread", guardedReadCategory(err))
 	}
 	observed, err := drivers.ProjectGuardedAppObservation(app, active, selected, health, instances, appID, selectedID)
 	if err != nil {
-		return errGuardedAppCLI
+		return refuseGuardedAppObservation(out, "first_projection", guardedProjectionCategory(err))
 	}
 	finalObserved, err := drivers.ProjectGuardedAppObservation(finalApp, active, selected, health, instances, appID, selectedID)
-	if err != nil || !reflect.DeepEqual(observed, finalObserved) || ctx.Err() != nil {
-		return errGuardedAppCLI
+	if err != nil {
+		return refuseGuardedAppObservation(out, "second_projection", guardedProjectionCategory(err))
+	}
+	if ctx.Err() != nil {
+		return refuseGuardedAppObservation(out, "census_drift", "deadline")
+	}
+	if !reflect.DeepEqual(observed, finalObserved) {
+		return refuseGuardedAppObservation(out, "census_drift", "observation_changed")
 	}
 	raw, err := json.Marshal(observed)
 	if err != nil || len(raw) > drivers.ProviderWireBodyLimit {
-		return errGuardedAppCLI
+		return refuseGuardedAppObservation(out, "projection_output", "wire_shape")
 	}
 	raw = append(raw, '\n')
 	n, err := out.Write(raw)
