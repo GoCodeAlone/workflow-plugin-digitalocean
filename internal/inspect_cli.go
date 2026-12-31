@@ -200,8 +200,10 @@ func validInspectArgs(args []string) bool {
 	switch args[0] {
 	case "droplets-by-tag":
 		return inspectSelector(args[1], true)
-	case "image", "size":
+	case "image":
 		return inspectSelector(args[1], false)
+	case "size":
+		return len(args[1]) <= 255 && drivers.ValidDropletSizeSlug(args[1])
 	case "droplet":
 		_, ok := inspectID(args[1])
 		return ok

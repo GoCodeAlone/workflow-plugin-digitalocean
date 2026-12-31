@@ -120,3 +120,85 @@ func TestInspectSizeClosedDeadline(t *testing.T) {
 		t.Fatal("closed deadline refusal absent or wrong")
 	}
 }
+
+// DigitalOcean documents storage-optimized identifiers containing underscores
+// (e.g. so1_5-2vcpu-16gb). A complete exact lookup must not confuse a
+// legitimate catalog identity with a malformed row, even after finding its
+// requested size on an earlier page. All selected fields and all-row
+// uniqueness/completeness remain authoritative.
+func TestInspectSizeDocumentedCatalogSlug(t *testing.T) {
+	const basic = "s-8vcpu-16gb"
+	const storage = "so1_5-2vcpu-16gb"
+	for _, tc := range []struct {
+		name, target, second, category string
+	}{
+		{"unrelated_documented_slug", basic, storage, ""},
+		{"selected_documented_slug", storage, storage, ""},
+		{"duplicate_documented_slug", basic, storage, "row_duplicate"},
+		{"empty_identity", basic, "", "row_identity"},
+		{"space_identity", basic, "unrelated size", "row_identity"},
+		{"path_identity", basic, "unrelated/size", "row_identity"},
+		{"control_identity", basic, "unrelated\nsize", "row_identity"},
+		{"case_identity", basic, "Unrelated", "row_identity"},
+		{"duplicate_exact_target", basic, basic, "row_duplicate"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			transport, calls := inspectFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				page := r.URL.Query().Get("page")
+				if r.Method != http.MethodGet || r.URL.Path != "/v2/sizes" || r.URL.Query().Get("per_page") != "200" || (page != "1" && page != "2") {
+					t.Error("unexpected size request")
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				rows := make([]map[string]any, 0, 200)
+				next := ""
+				if page == "1" {
+					for i := range 200 {
+						rows = append(rows, fixtureInspectSize(fmt.Sprintf("fixture-%d", i)))
+					}
+					rows[0] = fixtureInspectSize(basic)
+					if tc.name == "duplicate_documented_slug" {
+						rows[1] = fixtureInspectSize(storage)
+					}
+					next = "https://api.digitalocean.com/v2/sizes?page=2&per_page=200"
+				} else {
+					rows = append(rows, fixtureInspectSize(tc.second))
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"sizes": rows, "meta": map[string]any{"total": 201}, "links": map[string]any{"pages": map[string]any{"next": next}},
+				})
+			})
+			var out bytes.Buffer
+			err := runInspect(t.Context(), []string{"size", tc.target}, transport, &out)
+			if len(*calls) != 2 {
+				t.Errorf("read count=%d want=2", len(*calls))
+			}
+			if tc.category != "" {
+				want := fmt.Sprintf("{\"schema\":\"digitalocean.inspect-size-refusal.v1\",\"stage\":\"page\",\"category\":%q}\n", tc.category)
+				if !errors.Is(err, errInspect) || out.String() != want {
+					t.Fatal("strict catalog refusal changed")
+				}
+				return
+			}
+			want := fmt.Sprintf("{\"sizes\":[{\"slug\":%q,\"available\":true,\"vcpus\":8,\"memory\":16384,\"disk\":320,\"regions\":[\"test-region\"],\"price_hourly\":0.14286,\"price_monthly\":96}],\"meta\":{\"total\":1}}\n", tc.target)
+			if err != nil || out.String() != want {
+				t.Fatalf("documented size compatibility refused: %v", err)
+			}
+		})
+	}
+}
+
+func TestInspectSizeDocumentedSlugInvocation(t *testing.T) {
+	// Missing credential is a closed pre-HTTP refusal, never an API call.
+	var out bytes.Buffer
+	err := RunInspectCLI(t.Context(), []string{"size", "so1_5-2vcpu-16gb"}, "", &out)
+	if !errors.Is(err, errInspect) || out.String() != "{\"schema\":\"digitalocean.inspect-size-refusal.v1\",\"stage\":\"invocation\",\"category\":\"credential_unavailable\"}\n" {
+		t.Fatal("documented size selector rejected before credential boundary")
+	}
+	for _, args := range [][]string{{"image", "so1_5-image"}, {"size", "bad/slug"}, {"size", "bad slug"}, {"size", "bad\nslug"}, {"size", "BAD"}, {"size", strings.Repeat("a", 256)}} {
+		out.Reset()
+		if err := RunInspectCLI(t.Context(), args, "", &out); !errors.Is(err, errInspectArgs) || out.Len() != 0 {
+			t.Fatal("unrelated selector or malformed size accepted")
+		}
+	}
+}

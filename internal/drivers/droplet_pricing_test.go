@@ -337,3 +337,48 @@ func TestDropletPricing_CanceledLookupAndExactNumericCaps(t *testing.T) {
 		t.Fatal("rounded-up cap authorized over-cap profile")
 	}
 }
+
+func TestDropletPricing_DocumentedSizeSlugKeepsFreshCaps(t *testing.T) {
+	const slug = "so1_5-2vcpu-16gb"
+	for _, tc := range []struct {
+		name, region, rowSlug string
+		price                 float64
+		available, duplicate  bool
+		want                  bool
+	}{
+		{"exact_at_cap", "nyc3", slug, 24, true, false, true},
+		{"over_cap", "nyc3", slug, 24.01, true, false, false},
+		{"unavailable", "nyc3", slug, 24, false, false, false},
+		{"region_mismatch", "sfo3", slug, 24, true, false, false},
+		{"different_slug", "nyc3", "so15-2vcpu-16gb", 24, true, false, false},
+		{"duplicate_exact", "nyc3", slug, 24, true, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			spec := cappedDropletSpec()
+			spec.Config["size"] = slug
+			spec.Config["region"] = tc.region
+			selected := godo.Size{Slug: tc.rowSlug, Available: tc.available, Regions: []string{"nyc3"}, PriceMonthly: tc.price}
+			client := &pricingSizesClient{sizes: []godo.Size{selected}}
+			if tc.duplicate {
+				client.sizes = append(client.sizes, selected)
+			}
+			quote, err := drivers.QuoteDropletPrice(t.Context(), client, spec)
+			if client.calls != 1 {
+				t.Errorf("fresh size lookup count=%d want=1", client.calls)
+			}
+			if tc.want {
+				if err != nil || quote == nil || quote.SizeSlug != slug || quote.Region != tc.region || quote.MonthlyUSD != 24 || quote.MaxMonthlyUSD != 24 {
+					t.Fatalf("exact documented target refused: %v", err)
+				}
+			} else if err == nil || quote != nil {
+				t.Fatal("price or exact target guard weakened")
+			}
+		})
+	}
+	spec := cappedDropletSpec()
+	spec.Config["region"] = "nyc_3"
+	client := &pricingSizesClient{sizes: []godo.Size{availableDropletSize(24)}}
+	if quote, err := drivers.QuoteDropletPrice(t.Context(), client, spec); err == nil || quote != nil || client.calls != 0 {
+		t.Fatal("size compatibility broadened unrelated region selector")
+	}
+}
