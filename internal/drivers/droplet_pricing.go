@@ -123,32 +123,35 @@ func lookupDropletSize(ctx context.Context, client DropletSizesClient, slug stri
 			return nil, dropletPricingAPIError(err)
 		}
 		if len(sizes) > 200 {
-			return nil, dropletPricingInvalid("live Sizes page exceeds requested bound")
+			return nil, sizeCatalogInvalid(strict, "page_bound", "live Sizes page exceeds requested bound")
 		}
 		var observed *int
 		if response != nil && response.Meta != nil {
 			n := response.Meta.Total
 			if n < 0 || n > 20000 {
-				return nil, dropletPricingInvalid("live Sizes catalog total is invalid")
+				return nil, sizeCatalogInvalid(strict, "page_total", "live Sizes catalog total is invalid")
 			}
 			observed = &n
 		}
 		if strict && observed == nil {
-			return nil, dropletPricingInvalid("live Sizes catalog total is missing")
+			return nil, sizeCatalogInvalid(strict, "page_total", "live Sizes catalog total is missing")
 		}
 		if first {
 			total, first = observed, false
 		} else if (total == nil) != (observed == nil) || (total != nil && *total != *observed) {
-			return nil, dropletPricingInvalid("live Sizes catalog total changed")
+			return nil, sizeCatalogInvalid(strict, "page_total", "live Sizes catalog total changed")
 		}
 		rows += len(sizes)
 		if total != nil && rows > *total {
-			return nil, dropletPricingInvalid("live Sizes catalog is incomplete")
+			return nil, sizeCatalogInvalid(strict, "page_total", "live Sizes catalog is incomplete")
 		}
 		for _, size := range sizes {
 			if strict {
-				if !validPriceSlug(size.Slug) || seen[size.Slug] {
-					return nil, dropletPricingInvalid("live Sizes catalog contains invalid or duplicate rows")
+				if !validPriceSlug(size.Slug) {
+					return nil, sizeCatalogInvalid(strict, "row_identity", "live Sizes catalog contains invalid or duplicate rows")
+				}
+				if seen[size.Slug] {
+					return nil, sizeCatalogInvalid(strict, "row_duplicate", "live Sizes catalog contains invalid or duplicate rows")
 				}
 				seen[size.Slug] = true
 			}
@@ -156,7 +159,7 @@ func lookupDropletSize(ctx context.Context, client DropletSizesClient, slug stri
 				continue
 			}
 			if selected != nil {
-				return nil, dropletPricingInvalid("live Sizes catalog contains an ambiguous size slug")
+				return nil, sizeCatalogInvalid(strict, "row_duplicate", "live Sizes catalog contains an ambiguous size slug")
 			}
 			copy := size
 			selected = &copy
@@ -167,20 +170,47 @@ func lookupDropletSize(ctx context.Context, client DropletSizesClient, slug stri
 		}
 		if next == "" {
 			if total != nil && *total != rows {
-				return nil, dropletPricingInvalid("live Sizes catalog is incomplete")
+				return nil, sizeCatalogInvalid(strict, "page_total", "live Sizes catalog is incomplete")
 			}
 			break
 		}
 		// Parse only the page number; never follow a server-supplied URL.
 		// All requests continue through the injected Sizes client/base URL.
 		if !ValidCatalogNext(next, "/v2/sizes", "", page, 200) || page >= 100 || len(sizes) == 0 || (total != nil && rows >= *total) {
-			return nil, dropletPricingInvalid("live Sizes pagination is incomplete or cyclic")
+			return nil, sizeCatalogInvalid(strict, "page_links", "live Sizes pagination is incomplete or cyclic")
 		}
 	}
 	if selected == nil {
-		return nil, dropletPricingInvalid("selected size is absent from the live Sizes catalog")
+		return nil, sizeCatalogInvalid(strict, "target_absent", "selected size is absent from the live Sizes catalog")
 	}
 	return selected, nil
+}
+
+// dropletSizeCatalogFailure preserves the old validation error while exposing
+// only a source-authored classification for strict read-only inspection.
+type dropletSizeCatalogFailure struct {
+	category string
+	cause    error
+}
+
+func (e dropletSizeCatalogFailure) Error() string { return e.cause.Error() }
+func (e dropletSizeCatalogFailure) Unwrap() error { return e.cause }
+
+func sizeCatalogInvalid(strict bool, category, message string) error {
+	cause := dropletPricingInvalid(message)
+	if !strict {
+		return cause
+	}
+	return dropletSizeCatalogFailure{category, cause}
+}
+
+// DropletSizeInspectionFailure returns only fixed catalog validation categories.
+func DropletSizeInspectionFailure(err error) string {
+	var fault dropletSizeCatalogFailure
+	if errors.As(err, &fault) {
+		return fault.category
+	}
+	return ""
 }
 
 // ValidCatalogNext validates continuation metadata without using it as a

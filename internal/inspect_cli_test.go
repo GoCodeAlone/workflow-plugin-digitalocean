@@ -201,8 +201,21 @@ func TestInspectCompleteSizeCatalog(t *testing.T) {
 				if err != nil || strings.TrimSpace(out.String()) != want {
 					t.Fatal("complete unique size not observed")
 				}
-			} else if err == nil || out.Len() != 0 || err.Error() != errInspect.Error() {
-				t.Fatal("unsafe catalog accepted or leaked")
+			} else {
+				category := map[string]string{
+					"duplicate_target": "row_duplicate", "duplicate_unrelated": "row_duplicate",
+					"wrong_total": "page_total", "foreign_next": "page_links", "repeat_next": "page_links",
+					"second_failure": "http_other", "missing_next": "page_total", "missing_meta": "page_total",
+					"missing_second_meta": "page_total", "full_incomplete": "page_total", "short_nonterminal": "page_total",
+				}[mode]
+				stage := "page"
+				if mode == "second_failure" {
+					stage = "request"
+				}
+				want := fmt.Sprintf("{\"schema\":\"digitalocean.inspect-size-refusal.v1\",\"stage\":%q,\"category\":%q}\n", stage, category)
+				if category == "" || err == nil || err.Error() != errInspect.Error() || out.String() != want {
+					t.Fatal("unsafe catalog accepted or leaked")
+				}
 			}
 		})
 	}
@@ -279,5 +292,53 @@ func TestInspectInvalidSelectorsNeverRead(t *testing.T) {
 		if err := runInspect(t.Context(), args, transport, &out); err != errInspectArgs || out.Len() != 0 {
 			t.Fatal("invalid command not rejected")
 		}
+	}
+}
+
+func TestInspectSizeInvocationAndTransportRefusal(t *testing.T) {
+	var out bytes.Buffer
+	const credentials = "{\"schema\":\"digitalocean.inspect-size-refusal.v1\",\"stage\":\"invocation\",\"category\":\"credential_unavailable\"}\n"
+	if err := RunInspectCLI(t.Context(), []string{"size", "target"}, "", &out); err != errInspect || out.String() != credentials {
+		t.Fatal("missing credential was not classified")
+	}
+	out.Reset()
+	transport := inspectRoundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, fmt.Errorf("private-canary")
+	})
+	const unavailable = "{\"schema\":\"digitalocean.inspect-size-refusal.v1\",\"stage\":\"request\",\"category\":\"transport\"}\n"
+	if err := runInspect(t.Context(), []string{"size", "target"}, transport, &out); err != errInspect || out.String() != unavailable {
+		t.Fatal("transport failure was not classified")
+	}
+}
+
+func TestInspectSizeAdditionalClosedRefusals(t *testing.T) {
+	for _, tc := range []struct {
+		name, stage, category string
+	}{
+		{"page_bound", "page", "page_bound"},
+		{"sdk_shape", "request", "request_unproved"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			transport, calls := inspectFixture(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/v2/sizes" || r.URL.Query().Get("page") != "1" || r.URL.Query().Get("per_page") != "200" {
+					t.Error("wrong size route")
+				}
+				if tc.name == "sdk_shape" {
+					_, _ = fmt.Fprint(w, `{"sizes":{"private-canary":"invalid"},"meta":{"total":1}}`)
+					return
+				}
+				rows := make([]map[string]any, 0, 201)
+				for i := range 201 {
+					rows = append(rows, fixtureInspectSize(fmt.Sprintf("fixture-%d", i)))
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"sizes": rows, "meta": map[string]any{"total": 201}})
+			})
+			var out bytes.Buffer
+			err := runInspect(t.Context(), []string{"size", "target"}, transport, &out)
+			want := fmt.Sprintf("{\"schema\":\"digitalocean.inspect-size-refusal.v1\",\"stage\":%q,\"category\":%q}\n", tc.stage, tc.category)
+			if err != errInspect || out.String() != want || len(*calls) != 1 {
+				t.Fatal("expected bounded closed size refusal")
+			}
+		})
 	}
 }
