@@ -25,7 +25,7 @@ import (
 
 var (
 	errGuardedRegistry        = errors.New("digitalocean registry: operation unavailable or unconfirmed")
-	errGuardedRegistryArgs    = errors.New("digitalocean registry: expected credentials or census with exact named arguments")
+	errGuardedRegistryArgs    = errors.New("digitalocean registry: expected credentials, census, target, inventory, or retention-plan with exact named arguments")
 	registryNamePattern       = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 	registryRepositoryPattern = regexp.MustCompile(`^[a-z0-9]+(?:(?:[._-]|/)[a-z0-9]+)*$`)
 	registryTagPattern        = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
@@ -38,8 +38,8 @@ const (
 )
 
 type guardedRegistryRequest struct {
-	operation, registry, repository, tag, mode, configDir, policyJSON string
-	expiry                                                            int
+	operation, registry, repository, tag, mode, configDir, policyJSON, anchorDigest string
+	expiry                                                                          int
 }
 
 // RunGuardedRegistryCLI uses only the named registry SDK, with an explicit
@@ -52,9 +52,13 @@ func RunGuardedRegistryCLI(ctx context.Context, args []string, token string, out
 func runGuardedRegistryCLI(ctx context.Context, args []string, token string, base http.RoundTripper, out io.Writer) error {
 	request, ok := parseGuardedRegistryArgs(args)
 	census := len(args) > 0 && args[0] == "census"
+	target := len(args) > 0 && args[0] == "target"
 	if !ok {
 		if census {
 			_ = refuseRegistryCensus(out, registryCensusFailure{"invocation", "invalid_arguments"})
+		}
+		if target {
+			return refuseRegistryTarget(out, registryTargetFailure{"invocation", "invalid_arguments"})
 		}
 		return errGuardedRegistryArgs
 	}
@@ -62,7 +66,13 @@ func runGuardedRegistryCLI(ctx context.Context, args []string, token string, bas
 		if census {
 			return refuseRegistryCensus(out, registryCensusFailure{"invocation", "credential_unavailable"})
 		}
+		if target {
+			return refuseRegistryTarget(out, registryTargetFailure{"invocation", "credential_unavailable"})
+		}
 		return errGuardedRegistry
+	}
+	if target {
+		return runGuardedRegistryTarget(ctx, request, token, base, out)
 	}
 	transport := &oauth2.Transport{Source: &tokenSource{token: token}, Base: base}
 	err := runGuardedRegistry(ctx, request, transport, out)
@@ -101,6 +111,9 @@ func parseGuardedRegistryArgs(args []string) (guardedRegistryRequest, bool) {
 	case "census":
 		r.repository, r.tag = values["--repository"], values["--tag"]
 		return r, len(values) == 3 && validRegistryRepository(r.repository) && registryTagPattern.MatchString(r.tag)
+	case "target":
+		r.repository, r.tag, r.anchorDigest = values["--repository"], values["--tag"], values["--anchor-digest"]
+		return r, len(values) == 4 && validRegistryRepository(r.repository) && registryTagPattern.MatchString(r.tag) && registryDigestPattern.MatchString(r.anchorDigest)
 	case "inventory":
 		r.repository = values["--repository"]
 		return r, len(values) == 2 && validRegistryRepository(r.repository)
