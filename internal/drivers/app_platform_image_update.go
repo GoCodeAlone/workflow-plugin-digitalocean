@@ -64,6 +64,18 @@ type appImagePositions struct {
 // or authorize a write. A future caller needs a fresh reconciled spec and writer
 // serialization. The returned body can contain opaque values, so do not log it.
 func prepareAppImageSpec(body []byte, req appImageUpdate) ([]byte, error) {
+	return prepareAppImageSpecWithCategory(body, req, nil)
+}
+
+// The guarded plan may report only the closed phase of the existing refusal.
+// Ordinary driver callers preserve their exact historical error contract.
+func prepareAppImageSpecWithCategory(body []byte, req appImageUpdate, refusalCategory *string) ([]byte, error) {
+	setCategory := func(category string) {
+		if refusalCategory != nil {
+			*refusalCategory = category
+		}
+	}
+	setCategory("raw_app_shape")
 	if len(body) > 2<<20 || !utf8.Valid(body) || strings.TrimSpace(req.AppID) == "" || strings.TrimSpace(req.ActiveID) == "" || len(req.Targets) == 0 {
 		return nil, errAppImageSpec
 	}
@@ -92,6 +104,7 @@ func prepareAppImageSpec(body []byte, req appImageUpdate) ([]byte, error) {
 		return nil, errAppImageSpec
 	}
 
+	setCategory("component_shape")
 	desired, err := appImageComponents(app.Spec)
 	if err != nil {
 		return nil, err
@@ -107,6 +120,7 @@ func prepareAppImageSpec(body []byte, req appImageUpdate) ([]byte, error) {
 		text string
 	}
 	var edits []edit
+	setCategory("image_selector")
 	for _, target := range req.Targets {
 		key := componentKey{target.Kind, target.Name}
 		if (target.Kind != "services" && target.Kind != "workers") || target.Name == "" ||
@@ -136,6 +150,7 @@ func prepareAppImageSpec(body []byte, req appImageUpdate) ([]byte, error) {
 		// #206 validates the replacement as lowercase SHA-256, so quoting is exact.
 		edits = append(edits, edit{member.value, `"` + target.Digest + `"`})
 	}
+	setCategory("env_pin")
 	if req.EnvPin != nil {
 		location, err := qualifiedAppImageEnvPin(app.Spec, desired, req.Targets, *req.EnvPin)
 		if err != nil {
@@ -151,6 +166,7 @@ func prepareAppImageSpec(body []byte, req appImageUpdate) ([]byte, error) {
 		}
 		edits = append(edits, edit{span, strconv.Quote(req.EnvPin.NextSHA256)})
 	}
+	setCategory("edit_shape")
 	slices.SortFunc(edits, func(a, b edit) int { return a.span.start - b.span.start })
 	var out bytes.Buffer
 	cursor := pos.spec.start

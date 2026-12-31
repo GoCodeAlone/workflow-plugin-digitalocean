@@ -14,6 +14,18 @@ import (
 )
 
 var errGuardedAppImage = errors.New("guarded app image: unavailable or invalid evidence")
+// GuardedAppPlanFailure carries closed, nonsecret refusal evidence. Its
+// generic Error text never contains provider values or underlying errors.
+// The owning CLI may classify the wrapped read failure; apply keeps its
+// historical unknown/mutation contract.
+type GuardedAppPlanFailure struct {
+	Stage, Category string
+	cause error
+}
+
+func (e GuardedAppPlanFailure) Error() string { return errGuardedAppImage.Error() }
+func (e GuardedAppPlanFailure) Unwrap() error { return e.cause }
+
 var guardedAppUUID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 var guardedOpaqueValue = regexp.MustCompile(`^EV\[[0-9]+:[A-Za-z0-9+/=]+:[A-Za-z0-9+/=]+\]$`)
 
@@ -221,50 +233,52 @@ func guardedExactKeys(obj rawAppObject, keys ...string) bool {
 // the separately fetched active deployment spec. It computes a safe nonsecret
 // plan and keeps the prepared raw spec internal to the service.
 func prepareGuardedAppImage(appRaw, deploymentRaw []byte, intent GuardedAppImageIntent) (GuardedAppImagePlan, []byte, error) {
-	refuse := func() (GuardedAppImagePlan, []byte, error) { return GuardedAppImagePlan{}, nil, errGuardedAppImage }
+	refuse := func(category string) (GuardedAppImagePlan, []byte, error) {
+		return GuardedAppImagePlan{}, nil, GuardedAppPlanFailure{"projection", category, errGuardedAppImage}
+	}
 	if !intent.valid() {
-		return refuse()
+		return GuardedAppImagePlan{}, nil, GuardedAppPlanFailure{"intent", "invalid_intent", errGuardedAppImage}
 	}
 	if _, err := validateAppImageJSON(appRaw); err != nil {
-		return refuse()
+		return refuse("raw_app_shape")
 	}
 	appEnvelope, err := guardedRawObject(appRaw)
 	if err != nil || !guardedExactKeys(appEnvelope, "app") {
-		return refuse()
+		return refuse("raw_app_shape")
 	}
 	app, err := guardedRawObject(appEnvelope["app"])
 	if err != nil || !guardedExactKeys(app, "id", "spec", "active_deployment", "in_progress_deployment", "pending_deployment") ||
 		!guardedRawString(app["id"], intent.AppID) || appImageValuePresent(app["pending_deployment"]) || appImageValuePresent(app["in_progress_deployment"]) {
-		return refuse()
+		return refuse("app_identity")
 	}
 	pointer, err := guardedRawObject(app["active_deployment"])
 	if err != nil || !guardedExactKeys(pointer, "id", "phase", "spec") ||
 		!guardedRawString(pointer["id"], intent.ActiveDeploymentID) || !guardedRawString(pointer["phase"], "ACTIVE") {
-		return refuse()
+		return refuse("active_pointer")
 	}
 	deploymentEnvelope, err := guardedRawObject(deploymentRaw)
 	if err != nil || !guardedExactKeys(deploymentEnvelope, "deployment") {
-		return refuse()
+		return refuse("deployment_identity")
 	}
 	deployment, err := guardedRawObject(deploymentEnvelope["deployment"])
 	if err != nil || !guardedExactKeys(deployment, "id", "phase", "spec") ||
 		!guardedRawString(deployment["id"], intent.ActiveDeploymentID) || !guardedRawString(deployment["phase"], "ACTIVE") {
-		return refuse()
+		return refuse("deployment_identity")
 	}
 	pre, err := guardedAppHash(app["spec"])
 	active, activeErr := guardedAppHash(deployment["spec"])
 	if err != nil || activeErr != nil || pre != intent.ExpectedSpecSHA256 || active != pre {
-		return refuse()
+		return refuse("preimage_digest")
 	}
 	if raw, present := pointer["spec"]; present {
 		observed, err := guardedAppHash(raw)
 		if err != nil || observed != pre {
-			return refuse()
+			return refuse("pointer_digest")
 		}
 	}
 	obj, err := guardedAppObject(app["spec"])
 	if err != nil || !guardedAppSecretEnvelopes(obj) {
-		return refuse()
+		return refuse("secret_envelope")
 	}
 	// The exact raw desired and independently verified active spec bytes are
 	// retained in the transformer input, not round-tripped through typed SDK
@@ -278,36 +292,40 @@ func prepareGuardedAppImage(appRaw, deploymentRaw []byte, intent GuardedAppImage
 			Expected: appImageSelector{RegistryType: t.RegistryType, Registry: t.Registry, Repository: t.Repository, Digest: t.ExpectedDigest},
 			Digest:   t.NextDigest})
 	}
-	prepared, err := prepareAppImageSpec(wrapper, request)
+	var transformCategory string
+	prepared, err := prepareAppImageSpecWithCategory(wrapper, request, &transformCategory)
 	if err != nil {
-		return refuse()
+		return refuse(transformCategory)
 	}
 	post, err := guardedAppHash(prepared)
 	if err != nil || pre == post {
-		return refuse()
+		return refuse("postimage_digest")
 	}
 	rawIntent, err := json.Marshal(intent)
 	if err != nil {
-		return refuse()
+		return refuse("postimage_digest")
 	}
 	intentSHA, err := guardedAppHash(rawIntent)
 	if err != nil {
-		return refuse()
+		return refuse("postimage_digest")
 	}
 	return GuardedAppImagePlan{GuardedAppImagePlanVersion, intent.AppID, intent.ActiveDeploymentID, intentSHA, pre, post}, prepared, nil
 }
 
 func readGuardedAppImage(ctx context.Context, backend GuardedAppImageBackend, intent GuardedAppImageIntent) (GuardedAppImagePlan, []byte, error) {
 	if ctx == nil || ctx.Err() != nil || backend == nil || !intent.valid() {
-		return GuardedAppImagePlan{}, nil, errGuardedAppImage
+		return GuardedAppImagePlan{}, nil, GuardedAppPlanFailure{"intent", "invalid_intent", errGuardedAppImage}
 	}
 	app, err := backend.ReadApp(ctx, intent.AppID)
 	if err != nil {
-		return GuardedAppImagePlan{}, nil, errGuardedAppImage
+		return GuardedAppImagePlan{}, nil, GuardedAppPlanFailure{"app_read", "", err}
 	}
 	deployment, err := backend.ReadDeployment(ctx, intent.AppID, intent.ActiveDeploymentID)
 	if err != nil || ctx.Err() != nil {
-		return GuardedAppImagePlan{}, nil, errGuardedAppImage
+		if err == nil {
+			err = ctx.Err()
+		}
+		return GuardedAppImagePlan{}, nil, GuardedAppPlanFailure{"deployment_read", "", err}
 	}
 	return prepareGuardedAppImage(app, deployment, intent)
 }

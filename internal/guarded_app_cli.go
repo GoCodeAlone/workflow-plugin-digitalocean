@@ -28,6 +28,9 @@ func RunGuardedAppCLI(ctx context.Context, args []string, token string, out io.W
 		if len(args) > 0 && args[0] == "observe" {
 			return refuseGuardedAppObservation(out, "invocation", "credential_unavailable")
 		}
+		if len(args) > 0 && args[0] == "plan" {
+			return refuseGuardedAppPlan(out, "invocation", "credential_unavailable")
+		}
 		return errGuardedAppCLI
 	}
 	return runGuardedAppCLI(ctx, args, &oauth2.Transport{Source: &tokenSource{token: token}, Base: http.DefaultTransport}, out)
@@ -67,8 +70,15 @@ func readGuardedAppCLIFile(path string, target any) bool {
 }
 
 func runGuardedAppCLI(parent context.Context, args []string, transport http.RoundTripper, out io.Writer) error {
-	if parent == nil || parent.Err() != nil || transport == nil || out == nil || len(args) < 3 {
+	isPlan := len(args) > 0 && args[0] == "plan"
+	refuseInvocation := func(category string) error {
+		if isPlan {
+			return refuseGuardedAppPlan(out, "invocation", category)
+		}
 		return errGuardedAppCLI
+	}
+	if parent == nil || parent.Err() != nil || transport == nil || out == nil || len(args) < 3 {
+		return refuseInvocation("invalid_arguments")
 	}
 	if args[0] == "observe" {
 		return runGuardedAppObserve(parent, args[1:], transport, out)
@@ -77,10 +87,16 @@ func runGuardedAppCLI(parent context.Context, args []string, transport http.Roun
 		(args[0] != "plan" && args[0] != "apply") ||
 		(args[0] == "plan" && len(args) != 3) ||
 		(args[0] == "apply" && (len(args) != 5 || args[3] != "--review")) {
-		return errGuardedAppCLI
+		return refuseInvocation("invalid_arguments")
 	}
 	var intent drivers.GuardedAppImageIntent
-	if !readGuardedAppCLIFile(args[2], &intent) || !validGuardedAppCLIUUID(intent.AppID) || !validGuardedAppCLIUUID(intent.ActiveDeploymentID) {
+	if !readGuardedAppCLIFile(args[2], &intent) {
+		return refuseInvocation("intent_file")
+	}
+	if !validGuardedAppCLIUUID(intent.AppID) || !validGuardedAppCLIUUID(intent.ActiveDeploymentID) {
+		if isPlan {
+			return refuseGuardedAppPlan(out, "intent", "invalid_intent")
+		}
 		return errGuardedAppCLI
 	}
 	var reviewed drivers.GuardedAppImagePlan
@@ -98,9 +114,9 @@ func runGuardedAppCLI(parent context.Context, args []string, transport http.Roun
 	if args[0] == "plan" {
 		plan, err := drivers.PlanGuardedAppImage(ctx, backend, intent)
 		if err != nil {
-			return errGuardedAppCLI
+			return guardedAppPlanRefusal(out, err)
 		}
-		result = plan
+		return emitGuardedAppPlanResult(ctx, out, plan)
 	} else {
 		if err := drivers.ApplyGuardedAppImage(ctx, backend, intent, reviewed); err != nil {
 			if guard.putAttempted.Load() {
@@ -114,6 +130,62 @@ func runGuardedAppCLI(parent context.Context, args []string, transport http.Roun
 		}{"acknowledged", reviewed}
 	}
 	return emitGuardedAppCLIResult(ctx, guard, out, result)
+}
+
+// The plan command is read-only. Only closed labels, never raw provider
+// responses, paths or underlying errors, may cross this diagnostic boundary.
+type guardedAppPlanRefusalEnvelope struct {
+	Version string `json:"version"`
+	Stage string `json:"stage"`
+	Category string `json:"category"`
+}
+
+func refuseGuardedAppPlan(out io.Writer, stage, category string) error {
+	if out != nil {
+		raw, err := json.Marshal(guardedAppPlanRefusalEnvelope{"digitalocean.guarded-app-image-plan-refusal.v1", stage, category})
+		if err == nil {
+			_, _ = out.Write(append(raw, '\n'))
+		}
+	}
+	return errGuardedAppCLI
+}
+
+func guardedAppPlanRefusal(out io.Writer, err error) error {
+	var failure drivers.GuardedAppPlanFailure
+	if errors.As(err, &failure) {
+		switch failure.Stage {
+		case "intent":
+			if failure.Category == "invalid_intent" {
+				return refuseGuardedAppPlan(out, "intent", "invalid_intent")
+			}
+		case "app_read", "deployment_read":
+			return refuseGuardedAppPlan(out, failure.Stage, guardedReadCategory(err))
+		case "projection":
+			switch failure.Category {
+			case "raw_app_shape", "app_identity", "active_pointer", "deployment_identity", "preimage_digest", "pointer_digest", "secret_envelope", "component_shape", "image_selector", "env_pin", "edit_shape", "postimage_digest":
+				return refuseGuardedAppPlan(out, "projection", failure.Category)
+			}
+		}
+	}
+	return refuseGuardedAppPlan(out, "projection", "projection_unproved")
+}
+
+func emitGuardedAppPlanResult(ctx context.Context, out io.Writer, result drivers.GuardedAppImagePlan) error {
+	if ctx.Err() != nil {
+		return refuseGuardedAppPlan(out, "output", "deadline")
+	}
+	raw, err := json.Marshal(result)
+	if err != nil || len(raw) >= 64<<10 {
+		return refuseGuardedAppPlan(out, "output", "wire_shape")
+	}
+	raw = append(raw, '\n')
+	n, err := out.Write(raw)
+	if err != nil || n != len(raw) || ctx.Err() != nil {
+		// A partially written receipt cannot be repaired by writing a second
+		// envelope. The command still exits nonzero.
+		return errGuardedAppCLI
+	}
+	return nil
 }
 
 // Any loss of a complete result after the one permitted PUT was attempted
