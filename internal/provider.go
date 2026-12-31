@@ -94,6 +94,9 @@ func (p *DOProvider) Initialize(ctx context.Context, config map[string]any) erro
 	spacesSecretKey, _ := config["spaces_secret_key"].(string)
 
 	oauthClient := oauth2.NewClient(ctx, &tokenSource{token: token})
+	// Sensitive one-time creation must bypass the raw request/error body
+	// logger while retaining the same initialized OAuth transport.
+	createTransport := oauthClient.Transport
 	if debugAPIEnabled() {
 		// Wrap the transport so every DigitalOcean API call is logged to
 		// stderr. The oauth2 client owns the transport; we replace it with a
@@ -114,7 +117,7 @@ func (p *DOProvider) Initialize(ctx context.Context, config map[string]any) erro
 		"infra.firewall":             drivers.NewFirewallDriver(p.client),
 		"infra.dns":                  drivers.NewDNSDriver(p.client),
 		"infra.storage":              drivers.NewSpacesDriver(p.client, p.region, spacesAccessKey, spacesSecretKey),
-		"infra.spaces_key":           drivers.NewSpacesKeyDriver(p.client),
+		"infra.spaces_key":           drivers.NewSpacesKeyDriverWithCreateTransport(p.client, createTransport),
 		"infra.registry":             drivers.NewRegistryDriver(p.client),
 		"infra.certificate":          drivers.NewCertificateDriver(p.client),
 		"infra.droplet":              drivers.NewDropletDriver(p.client, p.region),

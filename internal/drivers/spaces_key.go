@@ -39,6 +39,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"reflect"
 
 	"github.com/GoCodeAlone/workflow/interfaces"
@@ -61,11 +62,25 @@ type spacesKeysAPI interface {
 // engine's concern under the v0.27.0 engine-side routing contract.
 type SpacesKeyDriver struct {
 	client spacesKeysAPI
+	create spacesKeyCreator
 }
 
 // NewSpacesKeyDriver returns a driver bound to the given godo client.
 func NewSpacesKeyDriver(client *godo.Client) *SpacesKeyDriver {
-	return &SpacesKeyDriver{client: client.SpacesKeys}
+	if client == nil || client.HTTPClient == nil {
+		return &SpacesKeyDriver{}
+	}
+	return NewSpacesKeyDriverWithCreateTransport(client, client.HTTPClient.Transport)
+}
+
+// NewSpacesKeyDriverWithCreateTransport uses the already initialized auth
+// transport for the sensitive one-time Create without a raw debug wrapper.
+// The ordinary driver still uses the original shared SDK client.
+func NewSpacesKeyDriverWithCreateTransport(client *godo.Client, transport http.RoundTripper) *SpacesKeyDriver {
+	if client == nil {
+		return &SpacesKeyDriver{}
+	}
+	return &SpacesKeyDriver{client: client.SpacesKeys, create: newSpacesCreateClient(client, transport)}
 }
 
 // ResourceType is the canonical resource-type string this driver serves.
@@ -88,18 +103,26 @@ func (d *SpacesKeyDriver) ProviderIDFormat() interfaces.ProviderIDFormat {
 // Create provisions a new Spaces key and returns its full outputs flagged
 // for engine-side sensitive routing.
 func (d *SpacesKeyDriver) Create(ctx context.Context, spec interfaces.ResourceSpec) (*interfaces.ResourceOutput, error) {
-	req, err := spacesKeyCreateRequest(spec)
-	if err != nil {
-		return nil, fmt.Errorf("spaces_key create %q: %w", spec.Name, err)
+	if d == nil || d.create == nil || ctx == nil {
+		return nil, ErrSpacesKeyCreateRefused
 	}
-	key, _, err := d.client.Create(ctx, req)
-	if err != nil {
-		return nil, fmt.Errorf("spaces_key create %q: %w", spec.Name, WrapGodoError(err))
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
-	if key == nil {
-		return nil, fmt.Errorf("spaces_key create %q: godo returned nil key", spec.Name)
+	req, expected, ok := qualifiedSpacesCreateRequest(spec)
+	if !ok {
+		return nil, ErrSpacesKeyCreateRefused
 	}
-	return spacesKeyOutput(key, /*includeSecret*/ true), nil
+	// One SDK call, no retry, lookup, or automatic delete. After invoking
+	// Create, any unavailable or ambiguous response is an unknown effect.
+	key, _, err := d.create.Create(ctx, req)
+	if err != nil || ctx.Err() != nil || !qualifiedSpacesCreateResult(key, req.Name, expected) {
+		return nil, ErrSpacesKeyCreateUnknown
+	}
+	// ProviderID is the same sensitive access key as Outputs["access_key"].
+	// This typed one-time result is for authorized secure custody, not logs
+	// or a nonsecret operation record.
+	return spacesKeyOutput(key /*includeSecret*/, true), nil
 }
 
 // Read refreshes metadata for an existing Spaces key. secret_key is NOT
@@ -113,7 +136,7 @@ func (d *SpacesKeyDriver) Read(ctx context.Context, ref interfaces.ResourceRef) 
 		if err != nil {
 			return nil, fmt.Errorf("spaces_key read %q: %w", ref.Name, err)
 		}
-		return spacesKeyOutput(key, /*includeSecret*/ false), nil
+		return spacesKeyOutput(key /*includeSecret*/, false), nil
 	}
 	key, _, err := d.client.Get(ctx, ref.ProviderID)
 	if err != nil {
@@ -122,7 +145,7 @@ func (d *SpacesKeyDriver) Read(ctx context.Context, ref interfaces.ResourceRef) 
 	if key == nil {
 		return nil, fmt.Errorf("spaces_key read %q: godo returned nil key", ref.Name)
 	}
-	return spacesKeyOutput(key, /*includeSecret*/ false), nil
+	return spacesKeyOutput(key /*includeSecret*/, false), nil
 }
 
 // SupportsUpsert advertises that Read can locate by Name when ProviderID
@@ -152,7 +175,7 @@ func (d *SpacesKeyDriver) Update(ctx context.Context, ref interfaces.ResourceRef
 		return nil, fmt.Errorf("spaces_key update %q: godo returned nil key", ref.Name)
 	}
 	// secret_key is NOT returned by Update — only Create. Mirror Read's shape.
-	return spacesKeyOutput(key, /*includeSecret*/ false), nil
+	return spacesKeyOutput(key /*includeSecret*/, false), nil
 }
 
 // Delete removes the Spaces key by access_key. 404 is treated as success
