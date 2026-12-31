@@ -76,7 +76,7 @@
     "cliCommands": [
       {
         "name": "digitalocean",
-        "description": "Read-only DigitalOcean resource and catalog inspection"
+        "description": "Typed DigitalOcean inspection and guarded app image and registry operations"
       }
     ],
     "moduleTypes": [

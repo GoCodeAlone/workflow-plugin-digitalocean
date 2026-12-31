@@ -28,6 +28,12 @@ type appImageTarget struct {
 type appImageUpdate struct {
 	AppID, ActiveID string
 	Targets         []appImageTarget
+	// Optional immutable, nonsecret GENERAL runtime hash pin. The owning
+	// guarded operation validates the complete expected pre/post spec hashes.
+	EnvPin *AppImageEnvPin
+	// Only the complete guarded existing-app preimage may preserve a
+	// provider-returned explicit DOCR registry namespace.
+	retainedNamedDOCR bool
 }
 
 type rawAppObject map[string]json.RawMessage
@@ -49,6 +55,7 @@ type appImagePositions struct {
 	body      []byte
 	spec      appImageSpan
 	selectors map[appImageLocation]appImageMember
+	envValues map[appImageEnvLocation]appImageSpan
 }
 
 // prepareAppImageSpec consumes a raw App Platform GET response. It returns only
@@ -103,7 +110,7 @@ func prepareAppImageSpec(body []byte, req appImageUpdate) ([]byte, error) {
 	for _, target := range req.Targets {
 		key := componentKey{target.Kind, target.Name}
 		if (target.Kind != "services" && target.Kind != "workers") || target.Name == "" ||
-			seen[key] || !validExpectedImage(target.Expected, target.Digest) {
+			seen[key] || !validExpectedImage(target.Expected, target.Digest, req.retainedNamedDOCR) {
 			return nil, errAppImageSpec
 		}
 		seen[key] = true
@@ -129,6 +136,21 @@ func prepareAppImageSpec(body []byte, req appImageUpdate) ([]byte, error) {
 		// #206 validates the replacement as lowercase SHA-256, so quoting is exact.
 		edits = append(edits, edit{member.value, `"` + target.Digest + `"`})
 	}
+	if req.EnvPin != nil {
+		location, err := qualifiedAppImageEnvPin(app.Spec, desired, req.Targets, *req.EnvPin)
+		if err != nil {
+			return nil, errAppImageSpec
+		}
+		activeLocation, err := qualifiedAppImageEnvPin(app.Active.Spec, active, req.Targets, *req.EnvPin)
+		if err != nil || location.kind != activeLocation.kind {
+			return nil, errAppImageSpec
+		}
+		span, ok := pos.envValues[location]
+		if !ok {
+			return nil, errAppImageSpec
+		}
+		edits = append(edits, edit{span, strconv.Quote(req.EnvPin.NextSHA256)})
+	}
 	slices.SortFunc(edits, func(a, b edit) int { return a.span.start - b.span.start })
 	var out bytes.Buffer
 	cursor := pos.spec.start
@@ -149,7 +171,7 @@ func appImageValuePresent(raw json.RawMessage) bool {
 	return len(raw) > 0 && !bytes.Equal(raw, []byte("null"))
 }
 
-func validExpectedImage(image appImageSelector, replacement string) bool {
+func validExpectedImage(image appImageSelector, replacement string, retainedNamedDOCR bool) bool {
 	// As in imageSpecFromMap, a digest must never be embedded in a tag.
 	if image.RegistryType == "" || strings.Contains(image.Tag, "@") || !validImageDigest(replacement) ||
 		!((strings.TrimSpace(image.Tag) != "" && image.Digest == "") || (image.Tag == "" && validImageDigest(image.Digest))) {
@@ -157,8 +179,19 @@ func validExpectedImage(image appImageSelector, replacement string) bool {
 	}
 	// Validate the immutable destination with the declarative driver's
 	// registry and repository rules, including when replacing a legacy tag.
+	registry := image.Registry
+	if retainedNamedDOCR && image.RegistryType == "DOCR" && registry != "" {
+		// The declarative create contract requires an implicit account
+		// registry. A guarded update instead preserves the exact existing,
+		// separately verified provider-returned named namespace. Validate
+		// its syntax but never change or synthesize the raw selector.
+		if image.Digest == "" || !digestImageSegmentPattern.MatchString(registry) {
+			return false
+		}
+		registry = ""
+	}
 	_, err := imageSpecFromMap(map[string]any{
-		"registry_type": image.RegistryType, "registry": image.Registry,
+		"registry_type": image.RegistryType, "registry": registry,
 		"repository": image.Repository, "digest": replacement,
 	})
 	return err == nil
@@ -272,7 +305,7 @@ func sameAppImage(raw rawAppObject, want appImageSelector) bool {
 func validateAppImageJSON(body []byte) (*appImagePositions, error) {
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.UseNumber()
-	pos := &appImagePositions{body: body, selectors: make(map[appImageLocation]appImageMember)}
+	pos := &appImagePositions{body: body, selectors: make(map[appImageLocation]appImageMember), envValues: make(map[appImageEnvLocation]appImageSpan)}
 	if err := pos.walk(d, nil, "response"); err != nil {
 		return nil, errAppImageSpec
 	}
@@ -292,7 +325,7 @@ var appImageGuardFields = map[string]map[string]string{
 	"component": {"name": "identity", "envs": "env", "git": "", "github": "", "gitlab": "", "bitbucket": "", "dockerfile_path": "", "image": "image"},
 	"image":     {"registry_type": "identity", "registry": "identity", "repository": "identity", "tag": "identity", "digest": "identity", "deploy_on_push": "push"},
 	"push":      {"enabled": ""},
-	"env":       {"type": "", "value": ""},
+	"env":       {"key": "identity", "scope": "identity", "type": "", "value": ""},
 }
 
 // encoding/json replaces isolated UTF-16 surrogates with U+FFFD. Verify the
@@ -374,6 +407,19 @@ func (pos *appImagePositions) walk(d *json.Decoder, path []any, scope string) er
 			if scope == "app" && key == "spec" {
 				pos.spec = pos.valueSpan(keyEnd, valueEnd)
 			}
+			if key == "value" && scope == "env" && len(path) == 4 && path[0] == "app" && path[1] == "spec" && path[2] == "envs" {
+				if row, ok := path[3].(int); ok {
+					pos.envValues[appImageEnvLocation{"", -1, row}] = pos.valueSpan(keyEnd, valueEnd)
+				}
+			}
+			if key == "value" && scope == "env" && len(path) == 6 && path[0] == "app" && path[1] == "spec" &&
+				(path[2] == "services" || path[2] == "workers") && path[4] == "envs" {
+				component, ok := path[3].(int)
+				row, rowOK := path[5].(int)
+				if ok && rowOK {
+					pos.envValues[appImageEnvLocation{path[2].(string), component, row}] = pos.valueSpan(keyEnd, valueEnd)
+				}
+			}
 			if len(path) == 5 && path[0] == "app" && path[1] == "spec" &&
 				(path[2] == "services" || path[2] == "workers") && path[4] == "image" && (key == "tag" || key == "digest") {
 				index, ok := path[3].(int)
@@ -404,4 +450,100 @@ func (pos *appImagePositions) valueSpan(keyEnd, end int) appImageSpan {
 	// exact whitespace outside the edit, including across line breaks.
 	raw := bytes.TrimLeft(pos.body[keyEnd:end], " \t\r\n:")
 	return appImageSpan{end - len(raw), end}
+}
+
+// AppImageEnvPin names one existing nonsecret runtime digest. No environment
+// identity, arbitrary value, new variable, or secret material is accepted.
+type AppImageEnvPin struct {
+	ComponentKind  string `json:"component_kind"`
+	ComponentName  string `json:"component_name"`
+	Key            string `json:"key"`
+	ExpectedSHA256 string `json:"expected_sha256"`
+	NextSHA256     string `json:"next_sha256"`
+}
+
+type appImageEnvLocation struct {
+	kind           string
+	component, row int
+}
+
+func validRawSHA(s string) bool {
+	return validImageDigest("sha256:"+s) && s != strings.Repeat("0", 64)
+}
+
+func qualifiedAppImageEnvPin(spec rawAppObject, components map[string][]rawAppObject, targets []appImageTarget, pin AppImageEnvPin) (appImageEnvLocation, error) {
+	refuse := func() (appImageEnvLocation, error) { return appImageEnvLocation{}, errAppImageSpec }
+	if pin.Key == "" || len(pin.Key) > 128 || !validRawSHA(pin.ExpectedSHA256) || !validRawSHA(pin.NextSHA256) || pin.ExpectedSHA256 == pin.NextSHA256 {
+		return refuse()
+	}
+	for i, r := range pin.Key {
+		if !((r >= 'A' && r <= 'Z') || r == '_' || (i > 0 && r >= '0' && r <= '9')) {
+			return refuse()
+		}
+	}
+	// Only a component whose image is being changed may have its associated
+	// digest pin changed. The pin can reside at app or component scope but
+	// must be uniquely present across both, never shadowed.
+	matching := 0
+	for _, target := range targets {
+		if target.Kind == pin.ComponentKind && target.Name == pin.ComponentName {
+			matching++
+		}
+	}
+	if matching != 1 {
+		return refuse()
+	}
+	componentIndex := -1
+	for i, component := range components[pin.ComponentKind] {
+		var name string
+		if json.Unmarshal(component["name"], &name) != nil {
+			return refuse()
+		}
+		if name == pin.ComponentName {
+			componentIndex = i
+		}
+	}
+	if componentIndex < 0 {
+		return refuse()
+	}
+	var match *appImageEnvLocation
+	for _, set := range []struct {
+		kind      string
+		component int
+		raw       json.RawMessage
+	}{
+		{"", -1, spec["envs"]},
+		{pin.ComponentKind, componentIndex, components[pin.ComponentKind][componentIndex]["envs"]},
+	} {
+		if len(set.raw) == 0 {
+			continue
+		}
+		var rows []rawAppObject
+		if json.Unmarshal(set.raw, &rows) != nil || rows == nil {
+			return refuse()
+		}
+		for i, row := range rows {
+			var key string
+			if json.Unmarshal(row["key"], &key) != nil || key == "" {
+				return refuse()
+			}
+			if !strings.EqualFold(key, pin.Key) {
+				continue
+			}
+			if key != pin.Key || match != nil {
+				return refuse()
+			}
+			var typ, scope, value string
+			if json.Unmarshal(row["type"], &typ) != nil || typ != "GENERAL" ||
+				json.Unmarshal(row["scope"], &scope) != nil || (scope != "RUN_TIME" && scope != "RUN_AND_BUILD_TIME") ||
+				json.Unmarshal(row["value"], &value) != nil || value != pin.ExpectedSHA256 {
+				return refuse()
+			}
+			match = &appImageEnvLocation{set.kind, set.component, i}
+		}
+	}
+	if match == nil {
+		return refuse()
+	}
+	return *match, nil
 }
