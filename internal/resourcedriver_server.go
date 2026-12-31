@@ -16,11 +16,13 @@ package internal
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/GoCodeAlone/workflow-plugin-digitalocean/internal/drivers"
 	"github.com/GoCodeAlone/workflow/interfaces"
 	pb "github.com/GoCodeAlone/workflow/plugin/external/proto"
 )
@@ -89,16 +91,35 @@ func (s *doIaCServer) Create(ctx context.Context, req *pb.ResourceCreateRequest)
 	if err != nil {
 		return nil, err
 	}
+	// Spaces key creation consumes a provider-specific JSON spec. Do not
+	// let the generic map conversion erase ambiguous raw grant keys.
+	_, spacesCreate := driver.(*drivers.SpacesKeyDriver)
+	if spacesCreate && (req.GetSpec() == nil || len(req.GetSpec().GetConfigJson()) > drivers.ProviderWireBodyLimit || !drivers.ValidStrictJSONObject(req.GetSpec().GetConfigJson())) {
+		return nil, status.Error(codes.InvalidArgument, drivers.ErrSpacesKeyCreateRefused.Error())
+	}
 	spec, err := specFromPB(req.GetSpec())
 	if err != nil {
+		if spacesCreate {
+			return nil, status.Error(codes.InvalidArgument, drivers.ErrSpacesKeyCreateRefused.Error())
+		}
 		return nil, fmt.Errorf("digitalocean ResourceDriver(%s).Create: decode spec: %w", req.GetResourceType(), err)
 	}
 	out, err := driver.Create(ctx, spec)
 	if err != nil {
-		return nil, err
+		switch {
+		case errors.Is(err, drivers.ErrSpacesKeyCreateRefused):
+			return nil, status.Error(codes.InvalidArgument, drivers.ErrSpacesKeyCreateRefused.Error())
+		case errors.Is(err, drivers.ErrSpacesKeyCreateUnknown):
+			return nil, status.Error(codes.Unknown, drivers.ErrSpacesKeyCreateUnknown.Error())
+		default:
+			return nil, err
+		}
 	}
 	pbOut, err := outputToPB(out)
 	if err != nil {
+		if spacesCreate {
+			return nil, status.Error(codes.Unknown, drivers.ErrSpacesKeyCreateUnknown.Error())
+		}
 		return nil, fmt.Errorf("digitalocean ResourceDriver(%s).Create: encode response: %w", req.GetResourceType(), err)
 	}
 	return &pb.ResourceCreateResponse{Output: pbOut}, nil

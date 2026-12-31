@@ -12,15 +12,13 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/GoCodeAlone/workflow-plugin-digitalocean/internal/drivers"
 	"github.com/digitalocean/godo"
 	"golang.org/x/oauth2"
 )
 
-const inspectBodyLimit = 1 << 20
+const inspectBodyLimit = drivers.ProviderWireBodyLimit
 
 var errInspect = errors.New("digitalocean inspect: invalid or unavailable observation")
 var errInspectArgs = errors.New("digitalocean inspect: expected account, droplets-by-tag TAG, image SLUG, size SLUG, or droplet ID")
@@ -92,14 +90,8 @@ func (t inspectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if resp == nil || resp.Body == nil {
 		return nil, errInspect
 	}
-	body, readErr := io.ReadAll(io.LimitReader(resp.Body, inspectBodyLimit+1))
-	closeErr := resp.Body.Close()
-	if readErr != nil || closeErr != nil || len(body) > inspectBodyLimit {
-		return nil, errInspect
-	}
-	// SDK Decode accepts a first JSON document. Reject trailing data and
-	// ambiguous duplicate keys before the SDK interprets typed records.
-	if !validInspectJSON(body) {
+	body, ok := drivers.ReadBoundedJSONObject(resp.Body, inspectBodyLimit)
+	if !ok {
 		return nil, errInspect
 	}
 	var fields map[string]json.RawMessage
@@ -128,65 +120,6 @@ func (t inspectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 	return resp, nil
-}
-
-func validInspectJSON(body []byte) bool {
-	if !utf8.Valid(body) {
-		return false
-	}
-	dec := json.NewDecoder(bytes.NewReader(body))
-	dec.UseNumber()
-	first, err := dec.Token()
-	if err != nil || first != json.Delim('{') || !inspectJSONContainer(dec, '{', 0) {
-		return false
-	}
-	_, err = dec.Token()
-	return errors.Is(err, io.EOF)
-}
-
-// Match encoding/json's Unicode case-fold equivalence without quadratic
-// comparisons over an attacker-controlled object.
-func foldInspectKey(name string) string {
-	var b strings.Builder
-	for _, r := range name {
-		minimum := r
-		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
-			if next < minimum {
-				minimum = next
-			}
-		}
-		b.WriteRune(minimum)
-	}
-	return b.String()
-}
-
-func inspectJSONContainer(dec *json.Decoder, kind json.Delim, depth int) bool {
-	if depth >= 64 {
-		return false
-	}
-	seen := make(map[string]bool)
-	for dec.More() {
-		if kind == '{' {
-			key, err := dec.Token()
-			name, ok := key.(string)
-			folded := foldInspectKey(name)
-			if err != nil || !ok || seen[folded] {
-				return false
-			}
-			seen[folded] = true
-		}
-		value, err := dec.Token()
-		if err != nil {
-			return false
-		}
-		if child, ok := value.(json.Delim); ok {
-			if (child != '{' && child != '[') || !inspectJSONContainer(dec, child, depth+1) {
-				return false
-			}
-		}
-	}
-	end, err := dec.Token()
-	return err == nil && ((kind == '{' && end == json.Delim('}')) || (kind == '[' && end == json.Delim(']')))
 }
 
 func validInspectArgs(args []string) bool {

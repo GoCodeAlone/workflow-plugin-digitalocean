@@ -54,23 +54,6 @@ func spacesInventoryClient(source *godo.Client) (*godo.Client, error) {
 	return client, nil
 }
 
-// Spaces access keys are opaque credential IDs, not arbitrary URL path
-// fragments. Accept the SDK's alphanumeric IDs and standard safe separators
-// without interpreting their shape as ownership.
-func validSpacesInventoryID(id string) bool {
-	if len(id) == 0 || len(id) > 255 {
-		return false
-	}
-	for _, r := range id {
-		if (r >= 'A' && r <= 'Z') || (r >= 'a' && r <= 'z') ||
-			(r >= '0' && r <= '9') || r == '-' || r == '_' {
-			continue
-		}
-		return false
-	}
-	return true
-}
-
 // Absent or empty grants preserve the existing omitted-metadata shape (not
 // evidence that a key has no permissions). If grants are supplied, every
 // entry must be a valid typed permission and scope.
@@ -126,7 +109,7 @@ func (p *DOProvider) enumerateAllSpacesKeys(ctx context.Context) ([]*interfaces.
 			return nil, errSpacesInventory
 		}
 		for _, key := range keys {
-			if key == nil || !validSpacesInventoryID(key.AccessKey) || key.Name == "" || seen[key.AccessKey] || !validSpacesInventoryGrants(key.Grants) {
+			if key == nil || !drivers.ValidSpacesKeyID(key.AccessKey) || key.Name == "" || seen[key.AccessKey] || !validSpacesInventoryGrants(key.Grants) {
 				return nil, errSpacesInventory
 			}
 			if _, err := time.Parse(time.RFC3339, key.CreatedAt); err != nil {
