@@ -14,13 +14,14 @@ import (
 )
 
 var errGuardedAppImage = errors.New("guarded app image: unavailable or invalid evidence")
+
 // GuardedAppPlanFailure carries closed, nonsecret refusal evidence. Its
 // generic Error text never contains provider values or underlying errors.
 // The owning CLI may classify the wrapped read failure; apply keeps its
 // historical unknown/mutation contract.
 type GuardedAppPlanFailure struct {
 	Stage, Category string
-	cause error
+	cause           error
 }
 
 func (e GuardedAppPlanFailure) Error() string { return errGuardedAppImage.Error() }
@@ -276,7 +277,19 @@ func prepareGuardedAppImage(appRaw, deploymentRaw []byte, intent GuardedAppImage
 			return refuse("pointer_digest")
 		}
 	}
-	obj, err := guardedAppObject(app["spec"])
+	return transformGuardedAppImagePreimage(app["spec"], deployment["spec"], intent, pre)
+}
+
+// transformGuardedAppImagePreimage is a pure transform of already validated
+// raw preimage bytes. Its local envelope is only input to the existing image
+// transformer, never an asserted provider observation. Reconciliation may
+// use the exact historical spec as both inputs after independently proving
+// its digest and predecessor identity; it never reconstructs prior names.
+func transformGuardedAppImagePreimage(desiredRaw, corroboratingRaw json.RawMessage, intent GuardedAppImageIntent, pre string) (GuardedAppImagePlan, []byte, error) {
+	refuse := func(category string) (GuardedAppImagePlan, []byte, error) {
+		return GuardedAppImagePlan{}, nil, GuardedAppPlanFailure{"projection", category, errGuardedAppImage}
+	}
+	obj, err := guardedAppObject(desiredRaw)
 	if err != nil || !guardedAppSecretEnvelopes(obj) {
 		return refuse("secret_envelope")
 	}
@@ -284,8 +297,8 @@ func prepareGuardedAppImage(appRaw, deploymentRaw []byte, intent GuardedAppImage
 	// retained in the transformer input, not round-tripped through typed SDK
 	// structs that omit unknown extensions or change opaque values.
 	wrapper := []byte(`{"app":{"id":"` + intent.AppID + `","spec":` +
-		string(app["spec"]) + `,"active_deployment":{"id":"` + intent.ActiveDeploymentID + `","phase":"ACTIVE","spec":` +
-		string(deployment["spec"]) + `}}}`)
+		string(desiredRaw) + `,"active_deployment":{"id":"` + intent.ActiveDeploymentID + `","phase":"ACTIVE","spec":` +
+		string(corroboratingRaw) + `}}}`)
 	request := appImageUpdate{AppID: intent.AppID, ActiveID: intent.ActiveDeploymentID, EnvPin: intent.EnvPin, retainedNamedDOCR: true}
 	for _, t := range intent.Targets {
 		request.Targets = append(request.Targets, appImageTarget{Kind: t.Kind, Name: t.Name,

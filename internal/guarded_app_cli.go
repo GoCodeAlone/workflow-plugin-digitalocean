@@ -25,7 +25,7 @@ var errGuardedAppUnknown = errors.New("digitalocean app-image: update outcome un
 // inspect. No raw provider response or credential enters stdout.
 func RunGuardedAppCLI(ctx context.Context, args []string, token string, out io.Writer) error {
 	if token == "" || strings.TrimSpace(token) != token {
-		if len(args) > 0 && args[0] == "observe" {
+		if len(args) > 0 && (args[0] == "observe" || args[0] == "observe-lineage" || args[0] == "reconcile") {
 			return refuseGuardedAppObservation(out, "invocation", "credential_unavailable")
 		}
 		if len(args) > 0 && args[0] == "plan" {
@@ -71,17 +71,24 @@ func readGuardedAppCLIFile(path string, target any) bool {
 
 func runGuardedAppCLI(parent context.Context, args []string, transport http.RoundTripper, out io.Writer) error {
 	isPlan := len(args) > 0 && args[0] == "plan"
+	isObservation := len(args) > 0 && (args[0] == "observe" || args[0] == "observe-lineage" || args[0] == "reconcile")
 	refuseInvocation := func(category string) error {
 		if isPlan {
 			return refuseGuardedAppPlan(out, "invocation", category)
+		}
+		if isObservation {
+			return refuseGuardedAppObservation(out, "invocation", category)
 		}
 		return errGuardedAppCLI
 	}
 	if parent == nil || parent.Err() != nil || transport == nil || out == nil || len(args) < 3 {
 		return refuseInvocation("invalid_arguments")
 	}
-	if args[0] == "observe" {
-		return runGuardedAppObserve(parent, args[1:], transport, out)
+	if args[0] == "observe" || args[0] == "observe-lineage" {
+		return runGuardedAppObserve(parent, args[1:], transport, out, args[0] == "observe-lineage")
+	}
+	if args[0] == "reconcile" {
+		return runGuardedAppReconcile(parent, args[1:], transport, out)
 	}
 	if args[1] != "--intent" ||
 		(args[0] != "plan" && args[0] != "apply") ||
@@ -262,7 +269,8 @@ func guardedProjectionCategory(err error) string {
 	if errors.As(err, &e) {
 		switch e {
 		case drivers.GuardedProjectionAppIdentity, drivers.GuardedProjectionDesiredSpec, drivers.GuardedProjectionActiveDeployment,
-			drivers.GuardedProjectionOtherDeployments, drivers.GuardedProjectionHealth, drivers.GuardedProjectionInstances:
+			drivers.GuardedProjectionOtherDeployments, drivers.GuardedProjectionHealth, drivers.GuardedProjectionInstances,
+			drivers.GuardedProjectionActivePointerUnavailable, drivers.GuardedProjectionReconciliation:
 			return string(e)
 		}
 	}
@@ -384,7 +392,7 @@ func (b *guardedAppBackend) UpdateAppSpec(ctx context.Context, id string, spec [
 	return drivers.ConfirmGuardedAppDesiredSpec(raw, id, spec)
 }
 
-func runGuardedAppObserve(parent context.Context, args []string, base http.RoundTripper, out io.Writer) error {
+func runGuardedAppObserve(parent context.Context, args []string, base http.RoundTripper, out io.Writer, lineage bool) error {
 	if len(args) != 2 && len(args) != 4 {
 		return refuseGuardedAppObservation(out, "invocation", "invalid_arguments")
 	}
@@ -399,6 +407,27 @@ func runGuardedAppObserve(parent context.Context, args []string, base http.Round
 		}
 		selectedID = args[3]
 	}
+	return runGuardedAppRead(parent, appID, selectedID, base, out, lineage, nil)
+}
+
+func runGuardedAppReconcile(parent context.Context, args []string, base http.RoundTripper, out io.Writer) error {
+	if len(args) != 2 || args[0] != "--intent" {
+		return refuseGuardedAppObservation(out, "invocation", "invalid_arguments")
+	}
+	var intent drivers.GuardedAppImageIntent
+	if !readGuardedAppCLIFile(args[1], &intent) {
+		return refuseGuardedAppObservation(out, "invocation", "intent_file")
+	}
+	if !validGuardedAppCLIUUID(intent.AppID) || !validGuardedAppCLIUUID(intent.ActiveDeploymentID) {
+		return refuseGuardedAppObservation(out, "invocation", "invalid_arguments")
+	}
+	return runGuardedAppRead(parent, intent.AppID, intent.ActiveDeploymentID, base, out, false, &intent)
+}
+
+// All observation modes share the exact bounded GET-only transport and
+// app pointer bracket. Reconcile derives a pure historical transform, not a
+// mutation acknowledgement, and never calls the apply path.
+func runGuardedAppRead(parent context.Context, appID, selectedID string, base http.RoundTripper, out io.Writer, lineage bool, intent *drivers.GuardedAppImageIntent) error {
 	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
 	defer cancel()
 	appPath := "/v2/apps/" + appID
@@ -413,7 +442,10 @@ func runGuardedAppObserve(parent context.Context, args []string, base http.Round
 		return refuseGuardedAppObservation(out, "app_read", guardedReadCategory(err))
 	}
 	activeID, err := drivers.GuardedAppActiveDeploymentID(app, appID)
-	if err != nil || !validGuardedAppCLIUUID(activeID) {
+	if err != nil {
+		return refuseGuardedAppObservation(out, "active_id", guardedProjectionCategory(err))
+	}
+	if !validGuardedAppCLIUUID(activeID) {
 		return refuseGuardedAppObservation(out, "active_id", "app_identity")
 	}
 	guard.deploymentPath = appPath + "/deployments/" + activeID
@@ -448,11 +480,20 @@ func runGuardedAppObserve(parent context.Context, args []string, base http.Round
 	if err != nil {
 		return refuseGuardedAppObservation(out, "app_reread", guardedReadCategory(err))
 	}
-	observed, err := drivers.ProjectGuardedAppObservation(app, active, selected, health, instances, appID, selectedID)
+	project := func(raw []byte) (any, error) {
+		if intent != nil {
+			return drivers.ProjectGuardedAppImageReconciliation(raw, active, selected, health, instances, *intent)
+		}
+		if lineage {
+			return drivers.ProjectGuardedAppLineageObservation(raw, active, selected, health, instances, appID, selectedID)
+		}
+		return drivers.ProjectGuardedAppObservation(raw, active, selected, health, instances, appID, selectedID)
+	}
+	observed, err := project(app)
 	if err != nil {
 		return refuseGuardedAppObservation(out, "first_projection", guardedProjectionCategory(err))
 	}
-	finalObserved, err := drivers.ProjectGuardedAppObservation(finalApp, active, selected, health, instances, appID, selectedID)
+	finalObserved, err := project(finalApp)
 	if err != nil {
 		return refuseGuardedAppObservation(out, "second_projection", guardedProjectionCategory(err))
 	}
