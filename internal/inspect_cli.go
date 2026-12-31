@@ -30,6 +30,9 @@ func RunInspectCLI(ctx context.Context, args []string, token string, out io.Writ
 		return errInspectArgs
 	}
 	if token == "" || strings.TrimSpace(token) != token {
+		if args[0] == "size" {
+			return refuseInspectSize(out, inspectSizeFailure{"invocation", "credential_unavailable"})
+		}
 		return errInspect
 	}
 	transport := &oauth2.Transport{Source: &tokenSource{token: token}, Base: http.DefaultTransport}
@@ -52,6 +55,9 @@ func runInspect(ctx context.Context, args []string, base http.RoundTripper, out 
 	})
 	result, err := inspect(ctx, client, args)
 	if err != nil || ctx.Err() != nil {
+		if args[0] == "size" {
+			return refuseInspectSize(out, classifyInspectSizeFailure(ctx, err))
+		}
 		return errInspect
 	}
 	data, err := json.Marshal(result)
@@ -64,6 +70,51 @@ func runInspect(ctx context.Context, args []string, base http.RoundTripper, out 
 		return errInspect
 	}
 	return nil
+}
+
+// inspectSizeFailure carries only source-authored failure categories. It never
+// carries provider error text, identifiers, response bodies, or credentials.
+type inspectSizeFailure struct {
+	stage, category string
+}
+
+func (e inspectSizeFailure) Error() string { return errInspect.Error() }
+func (e inspectSizeFailure) Unwrap() error { return errInspect }
+
+func refuseInspectSize(out io.Writer, fault inspectSizeFailure) error {
+	data, err := json.Marshal(struct {
+		Schema   string `json:"schema"`
+		Stage    string `json:"stage"`
+		Category string `json:"category"`
+	}{"digitalocean.inspect-size-refusal.v1", fault.stage, fault.category})
+	if err == nil {
+		_, _ = out.Write(append(data, '\n'))
+	}
+	return errInspect
+}
+
+func classifyInspectSizeFailure(ctx context.Context, err error) inspectSizeFailure {
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return inspectSizeFailure{"request", "deadline"}
+	}
+	var fault inspectSizeFailure
+	if errors.As(err, &fault) {
+		return fault
+	}
+	switch category := drivers.DropletSizeInspectionFailure(err); category {
+	case "page_total", "page_links", "page_bound", "row_identity", "row_duplicate":
+		return inspectSizeFailure{"page", category}
+	case "target_absent":
+		return inspectSizeFailure{"selection", category}
+	}
+	return inspectSizeFailure{"request", "request_unproved"}
+}
+
+func inspectRequestRefusal(req *http.Request, stage, category string) error {
+	if req.URL.Path == "/v2/sizes" {
+		return inspectSizeFailure{stage, category}
+	}
+	return errInspect
 }
 
 type inspectTransport struct {
@@ -81,22 +132,39 @@ func (t inspectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	if req.Method != http.MethodGet || req.URL.Scheme != scheme || req.URL.Host != host || req.URL.User != nil ||
 		(t.onlyPath != "" && req.URL.Path != t.onlyPath) {
-		return nil, errInspect
+		return nil, inspectRequestRefusal(req, "request", "request_unproved")
 	}
 	resp, err := t.base.RoundTrip(req)
 	if err != nil {
-		return nil, errInspect
+		if req.Context().Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, inspectRequestRefusal(req, "request", "deadline")
+		}
+		return nil, inspectRequestRefusal(req, "request", "transport")
 	}
 	if resp == nil || resp.Body == nil {
-		return nil, errInspect
+		return nil, inspectRequestRefusal(req, "request", "wire_shape")
 	}
 	body, ok := drivers.ReadBoundedJSONObject(resp.Body, inspectBodyLimit)
+	// An actual non-success status is already sufficient to refuse size
+	// inspection, even if its bounded response body is not valid JSON.
+	if req.URL.Path == "/v2/sizes" && resp.StatusCode != http.StatusOK {
+		category := "http_other"
+		switch resp.StatusCode {
+		case http.StatusUnauthorized:
+			category = "http_401"
+		case http.StatusForbidden:
+			category = "http_403"
+		case http.StatusTooManyRequests:
+			category = "http_429"
+		}
+		return nil, inspectSizeFailure{"request", category}
+	}
 	if !ok {
-		return nil, errInspect
+		return nil, inspectRequestRefusal(req, "request", "wire_shape")
 	}
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(body, &fields) != nil {
-		return nil, errInspect
+		return nil, inspectRequestRefusal(req, "request", "wire_shape")
 	}
 	if resp.StatusCode == http.StatusNotFound {
 		var id string
@@ -112,7 +180,7 @@ func (t inspectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 			var total *int
 			if json.Unmarshal(fields["meta"], &meta) != nil ||
 				json.Unmarshal(meta["total"], &total) != nil || total == nil || *total < 0 {
-				return nil, errInspect
+				return nil, inspectRequestRefusal(req, "page", "page_total")
 			}
 		}
 	} else {
@@ -240,11 +308,14 @@ func inspect(ctx context.Context, c *godo.Client, args []string) (any, error) {
 		}{inspectImage{i.ID, i.Slug, i.Status, i.Regions}}, nil
 	case "size":
 		s, err := drivers.LookupDropletSize(ctx, c.Sizes, args[1])
-		if err != nil || s == nil || s.Vcpus <= 0 || s.Memory <= 0 || s.Disk <= 0 ||
+		if err != nil {
+			return nil, err
+		}
+		if s == nil || s.Vcpus <= 0 || s.Memory <= 0 || s.Disk <= 0 ||
 			s.Regions == nil || s.PriceHourly <= 0 || s.PriceMonthly <= 0 ||
 			math.IsNaN(s.PriceHourly) || math.IsInf(s.PriceHourly, 0) ||
 			math.IsNaN(s.PriceMonthly) || math.IsInf(s.PriceMonthly, 0) {
-			return nil, errInspect
+			return nil, inspectSizeFailure{"selection", "target_invalid"}
 		}
 		return struct {
 			Sizes []inspectSize `json:"sizes"`
