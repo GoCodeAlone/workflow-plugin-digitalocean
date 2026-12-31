@@ -31,7 +31,10 @@ var (
 	registryDigestPattern     = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 )
 
-const registryCensusLimit = 200
+const (
+	registryCensusLimit    = 200
+	registryCensusMaxPages = 32
+)
 
 type guardedRegistryRequest struct {
 	operation, registry, repository, tag, mode, configDir string
@@ -42,15 +45,31 @@ type guardedRegistryRequest struct {
 // credential mode and lifetime or one complete exact tag observation. The
 // caller owns the private config directory and its eventual removal.
 func RunGuardedRegistryCLI(ctx context.Context, args []string, token string, out io.Writer) error {
+	return runGuardedRegistryCLI(ctx, args, token, http.DefaultTransport, out)
+}
+
+func runGuardedRegistryCLI(ctx context.Context, args []string, token string, base http.RoundTripper, out io.Writer) error {
 	request, ok := parseGuardedRegistryArgs(args)
+	census := len(args) > 0 && args[0] == "census"
 	if !ok {
+		if census {
+			_ = refuseRegistryCensus(out, registryCensusFailure{"invocation", "invalid_arguments"})
+		}
 		return errGuardedRegistryArgs
 	}
 	if token == "" || strings.TrimSpace(token) != token {
+		if census {
+			return refuseRegistryCensus(out, registryCensusFailure{"invocation", "credential_unavailable"})
+		}
 		return errGuardedRegistry
 	}
-	transport := &oauth2.Transport{Source: &tokenSource{token: token}, Base: http.DefaultTransport}
-	return runGuardedRegistry(ctx, request, transport, out)
+	transport := &oauth2.Transport{Source: &tokenSource{token: token}, Base: base}
+	err := runGuardedRegistry(ctx, request, transport, out)
+	var fault registryCensusFailure
+	if census && errors.As(err, &fault) {
+		return refuseRegistryCensus(out, fault)
+	}
+	return err
 }
 
 func parseGuardedRegistryArgs(args []string) (guardedRegistryRequest, bool) {
@@ -110,53 +129,149 @@ type registryCredentialReceipt struct {
 type guardedRegistryTransport struct {
 	base    http.RoundTripper
 	request guardedRegistryRequest
+	page    int
+}
+
+// Closed diagnostic only. Provider bodies, URL values and errors are never
+// returned to the caller. Successful receipts retain their existing schema.
+type registryCensusFailure struct {
+	stage, category string
+}
+
+func (e registryCensusFailure) Error() string { return errGuardedRegistry.Error() }
+func (e registryCensusFailure) Unwrap() error { return errGuardedRegistry }
+
+func refuseRegistryCensus(out io.Writer, fault registryCensusFailure) error {
+	if out != nil {
+		body, err := json.Marshal(struct {
+			Version  string `json:"version"`
+			Stage    string `json:"stage"`
+			Category string `json:"category"`
+		}{"digitalocean.guarded-registry-census-refusal.v1", fault.stage, fault.category})
+		if err == nil {
+			_, _ = out.Write(append(body, '\n'))
+		}
+	}
+	return errGuardedRegistry
+}
+
+func registryTagsPath(r guardedRegistryRequest) string {
+	return "/v2/registries/" + r.registry + "/repositories/" + url.PathEscape(r.repository) + "/tags"
+}
+
+// Reject case-fold aliases for interpreted fields. The shared strict JSON
+// reader already refuses duplicate keys and malformed UTF-8 throughout.
+func registryCensusCanonicalKeys(obj map[string]json.RawMessage, keys ...string) bool {
+	for key := range obj {
+		for _, canonical := range keys {
+			if strings.EqualFold(key, canonical) && key != canonical {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func (t guardedRegistryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	r := t.request
+	fail := func(stage, category string) (*http.Response, error) {
+		if r.operation == "census" {
+			return nil, registryCensusFailure{stage, category}
+		}
+		return nil, errGuardedRegistry
+	}
+	if req == nil || req.URL == nil || req.Method != http.MethodGet || req.URL.Scheme != "https" ||
+		req.URL.Host != "api.digitalocean.com" || req.URL.User != nil || req.URL.Fragment != "" {
+		return fail("request", "request_scope")
+	}
 	path := "/v2/registries/" + r.registry
-	query := req.URL.Query()
+	query, err := url.ParseQuery(req.URL.RawQuery)
+	if err != nil {
+		return fail("request", "request_scope")
+	}
 	if r.operation == "credentials" {
 		path += "/docker-credentials"
 		if len(query) != 2 || len(query["read_write"]) != 1 || len(query["expiry_seconds"]) != 1 ||
 			query.Get("read_write") != strconv.FormatBool(r.mode == "read-write") ||
 			query.Get("expiry_seconds") != strconv.Itoa(r.expiry) {
-			return nil, errGuardedRegistry
+			return fail("request", "request_scope")
 		}
 	} else {
-		path += "/repositories/" + r.repository + "/tags"
-		if len(query) != 2 || len(query["page"]) != 1 || len(query["per_page"]) != 1 ||
-			query.Get("page") != "1" || query.Get("per_page") != strconv.Itoa(registryCensusLimit) {
-			return nil, errGuardedRegistry
+		path = registryTagsPath(r)
+		if t.page < 1 || t.page > registryCensusMaxPages || len(query) != 2 || len(query["page"]) != 1 || len(query["per_page"]) != 1 ||
+			query.Get("page") != strconv.Itoa(t.page) || query.Get("per_page") != strconv.Itoa(registryCensusLimit) {
+			return fail("request", "request_scope")
 		}
 	}
-	if req.Method != http.MethodGet || req.URL.Scheme != "https" ||
-		req.URL.Host != "api.digitalocean.com" || req.URL.User != nil || req.URL.Path != path {
-		return nil, errGuardedRegistry
+	if req.URL.EscapedPath() != path {
+		return fail("request", "request_scope")
 	}
 	resp, err := t.base.RoundTrip(req)
 	if err != nil || resp == nil || resp.Body == nil {
-		return nil, errGuardedRegistry
+		return fail("request", "transport")
 	}
 	if resp.StatusCode != http.StatusOK {
 		_ = resp.Body.Close()
-		return nil, errGuardedRegistry
+		switch resp.StatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return fail("request", "http_authorization")
+		case http.StatusTooManyRequests:
+			return fail("request", "http_rate_limited")
+		default:
+			return fail("request", "http_status")
+		}
 	}
 	body, ok := drivers.ReadBoundedJSONObject(resp.Body, inspectBodyLimit)
 	if !ok {
-		return nil, errGuardedRegistry
+		return fail("request", "wire_shape")
 	}
 	if r.operation == "census" {
-		// SDK zero-value metadata or omitted/null list must never establish absence.
+		// Zero/default SDK metadata and missing/null lists are not evidence.
 		var fields, meta map[string]json.RawMessage
 		var tags []json.RawMessage
 		var total *int
-		if json.Unmarshal(body, &fields) != nil ||
+		if json.Unmarshal(body, &fields) != nil || !registryCensusCanonicalKeys(fields, "tags", "meta", "links") ||
 			json.Unmarshal(fields["tags"], &tags) != nil || tags == nil ||
-			json.Unmarshal(fields["meta"], &meta) != nil ||
-			json.Unmarshal(meta["total"], &total) != nil || total == nil ||
-			*total != len(tags) || len(tags) > registryCensusLimit {
-			return nil, errGuardedRegistry
+			json.Unmarshal(fields["meta"], &meta) != nil || !registryCensusCanonicalKeys(meta, "total") ||
+			json.Unmarshal(meta["total"], &total) != nil || total == nil || *total < 0 {
+			return fail("request", "wire_shape")
+		}
+		if *total > registryCensusLimit*registryCensusMaxPages {
+			return fail("page", "page_bound")
+		}
+		remaining := *total - (t.page-1)*registryCensusLimit
+		if remaining < 0 || (t.page > 1 && remaining == 0) || len(tags) != min(remaining, registryCensusLimit) {
+			return fail("page", "page_total")
+		}
+		if raw, present := fields["links"]; present {
+			var links, pages map[string]json.RawMessage
+			if json.Unmarshal(raw, &links) != nil || links == nil || !registryCensusCanonicalKeys(links, "pages") {
+				return fail("page", "page_links")
+			}
+			if raw, present := links["pages"]; present {
+				if json.Unmarshal(raw, &pages) != nil || pages == nil || !registryCensusCanonicalKeys(pages, "first", "last", "prev", "next") {
+					return fail("page", "page_links")
+				}
+				for _, key := range []string{"first", "last", "prev", "next"} {
+					if raw, present := pages[key]; present {
+						var value *string
+						if json.Unmarshal(raw, &value) != nil || value == nil {
+							return fail("page", "page_links")
+						}
+					}
+				}
+			}
+		}
+		for _, raw := range tags {
+			var row map[string]json.RawMessage
+			if json.Unmarshal(raw, &row) != nil || !registryCensusCanonicalKeys(row, "registry_name", "repository", "tag", "manifest_digest") {
+				return fail("page", "row_identity")
+			}
+			for _, key := range []string{"registry_name", "repository", "tag", "manifest_digest"} {
+				if _, present := row[key]; !present {
+					return fail("page", "row_identity")
+				}
+			}
 		}
 	}
 	resp.Body = io.NopCloser(bytes.NewReader(body))
@@ -167,11 +282,14 @@ func (t guardedRegistryTransport) RoundTrip(req *http.Request) (*http.Response, 
 func runGuardedRegistry(ctx context.Context, r guardedRegistryRequest, base http.RoundTripper, out io.Writer) error {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	client := godo.NewClient(&http.Client{
-		Transport:     guardedRegistryTransport{base: base, request: r},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		Timeout:       20 * time.Second,
-	})
+	newClient := func(page int) *godo.Client {
+		return godo.NewClient(&http.Client{
+			Transport:     guardedRegistryTransport{base: base, request: r, page: page},
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+			Timeout:       20 * time.Second,
+		})
+	}
+	client := newClient(1)
 	if r.operation == "credentials" {
 		// Open an exclusive sink before requesting credentials. No existing
 		// config can be overwritten. A failed/unknown operation can leave an
@@ -206,50 +324,105 @@ func runGuardedRegistry(ctx context.Context, r guardedRegistryRequest, base http
 		}
 		return writeRegistryReceipt(out, registryCredentialReceipt{r.registry, r.mode, r.expiry, true})
 	}
-	tags, resp, err := client.Registries.ListRepositoryTags(ctx, r.registry, r.repository, &godo.ListOptions{Page: 1, PerPage: registryCensusLimit})
-	if err != nil || resp == nil || resp.Meta == nil || resp.Meta.Total != len(tags) || ctx.Err() != nil ||
-		!registrySinglePage(r, resp.Links) {
-		return errGuardedRegistry
-	}
-	result := registryCensus{Registry: r.registry, Repository: r.repository, Tag: r.tag, Total: len(tags)}
-	seen := make(map[string]bool, len(tags))
-	for _, row := range tags {
-		if row == nil || row.RegistryName != r.registry || row.Repository != r.repository ||
-			!registryTagPattern.MatchString(row.Tag) || !registryDigestPattern.MatchString(row.ManifestDigest) || seen[row.Tag] {
-			return errGuardedRegistry
+	// The provider offers a paginated list, not an exact tag GET. Iterate
+	// locally constructed page numbers only; links are evidence, never URLs
+	// to follow. No success (even a found target) until the complete bounded
+	// set and stable total are established.
+	result := registryCensus{Registry: r.registry, Repository: r.repository, Tag: r.tag}
+	seen := make(map[string]bool)
+	total := -1
+	for page := 1; page <= registryCensusMaxPages; page++ {
+		if ctx.Err() != nil {
+			return registryCensusFailure{"census", "deadline"}
 		}
-		seen[row.Tag] = true
-		if row.Tag == r.tag {
-			result.Present, result.ManifestDigest = true, row.ManifestDigest
+		if page > 1 {
+			client = newClient(page)
+		}
+		tags, resp, err := client.Registries.ListRepositoryTags(ctx, r.registry, r.repository, &godo.ListOptions{Page: page, PerPage: registryCensusLimit})
+		if ctx.Err() != nil {
+			return registryCensusFailure{"census", "deadline"}
+		}
+		if err != nil {
+			var fault registryCensusFailure
+			if errors.As(err, &fault) {
+				return fault
+			}
+			return registryCensusFailure{"request", "request_unproved"}
+		}
+		if resp == nil || resp.Meta == nil || resp.Meta.Total < 0 {
+			return registryCensusFailure{"page", "page_total"}
+		}
+		if total < 0 {
+			total = resp.Meta.Total
+		} else if total != resp.Meta.Total {
+			return registryCensusFailure{"page", "page_total"}
+		}
+		if total > registryCensusLimit*registryCensusMaxPages {
+			return registryCensusFailure{"page", "page_bound"}
+		}
+		remaining := total - (page-1)*registryCensusLimit
+		if remaining < 0 || len(tags) != min(remaining, registryCensusLimit) {
+			return registryCensusFailure{"page", "page_total"}
+		}
+		last := max(1, (total+registryCensusLimit-1)/registryCensusLimit)
+		if !registryCensusLinks(r, resp.Links, page, last) {
+			return registryCensusFailure{"page", "page_links"}
+		}
+		for _, row := range tags {
+			if row == nil || row.RegistryName != r.registry || row.Repository != r.repository ||
+				!registryTagPattern.MatchString(row.Tag) || !registryDigestPattern.MatchString(row.ManifestDigest) || seen[row.Tag] {
+				return registryCensusFailure{"page", "row_identity"}
+			}
+			seen[row.Tag] = true
+			if row.Tag == r.tag {
+				result.Present, result.ManifestDigest = true, row.ManifestDigest
+			}
+		}
+		if page == last {
+			if len(seen) != total {
+				return registryCensusFailure{"page", "page_total"}
+			}
+			result.Total = total
+			if ctx.Err() != nil {
+				return registryCensusFailure{"census", "deadline"}
+			}
+			return writeRegistryReceipt(out, result)
 		}
 	}
-	return writeRegistryReceipt(out, result)
+	return registryCensusFailure{"page", "page_bound"}
 }
 
-func registrySinglePage(r guardedRegistryRequest, links *godo.Links) bool {
+func registryCensusLinks(r guardedRegistryRequest, links *godo.Links, page, last int) bool {
 	if links == nil || links.Pages == nil {
-		return true
+		return page == last
 	}
 	p := links.Pages
-	if p.Next != "" || p.Prev != "" {
-		return false
-	}
-	for _, raw := range []string{p.First, p.Last} {
+	valid := func(raw string, expected int) bool {
 		if raw == "" {
-			continue
+			return true
 		}
 		u, err := url.Parse(raw)
 		if err != nil || u.Scheme != "https" || u.Host != "api.digitalocean.com" || u.User != nil ||
-			u.Fragment != "" || u.Path != "/v2/registries/"+r.registry+"/repositories/"+r.repository+"/tags" {
+			u.Fragment != "" || u.EscapedPath() != registryTagsPath(r) {
 			return false
 		}
 		q, err := url.ParseQuery(u.RawQuery)
-		if err != nil || len(q) != 2 || len(q["page"]) != 1 || len(q["per_page"]) != 1 ||
-			q.Get("page") != "1" || q.Get("per_page") != strconv.Itoa(registryCensusLimit) {
+		if err != nil || len(q["page"]) != 1 || q.Get("page") != strconv.Itoa(expected) {
 			return false
 		}
+		// Some official pagination links omit per_page. Links are only
+		// evidence of the numeric page, never followed; every actual SDK
+		// request independently pins per_page=200. If supplied, the link
+		// must agree, and no extra query key is allowed.
+		if len(q) == 1 {
+			return true
+		}
+		return len(q) == 2 && len(q["per_page"]) == 1 && q.Get("per_page") == strconv.Itoa(registryCensusLimit)
 	}
-	return true
+	if (page < last) != (p.Next != "") || (page == 1 && p.Prev != "") {
+		return false
+	}
+	return valid(p.Next, page+1) && valid(p.Prev, page-1) && valid(p.First, 1) && valid(p.Last, last)
 }
 
 // Recheck the externally visible directory and file against the original held
