@@ -147,7 +147,11 @@ func TestGuardedAppImageCLIActualSDKOnePut(t *testing.T) {
 				if mode == "redirect" {
 					wantReads = 1
 				}
-				if err == nil || out.Len() != 0 || appReads.Load() != int32(wantReads) || puts.Load() != 0 {
+				want := "{\"version\":\"digitalocean.guarded-app-image-plan-refusal.v1\",\"stage\":\"invocation\",\"category\":\"intent_file\"}\n"
+				if mode == "redirect" {
+					want = "{\"version\":\"digitalocean.guarded-app-image-plan-refusal.v1\",\"stage\":\"app_read\",\"category\":\"http_status\"}\n"
+				}
+				if err == nil || out.String() != want || appReads.Load() != int32(wantReads) || puts.Load() != 0 {
 					t.Fatal("unsafe plan accepted or leaked")
 				}
 				return
