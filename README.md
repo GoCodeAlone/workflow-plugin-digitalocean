@@ -41,6 +41,43 @@ wfctl infra plan   --env staging
 wfctl infra apply  --env staging
 ```
 
+## Read-only infrastructure inspection
+
+Use an installed, checksum-verified provider plugin through `wfctl plugin run`
+to inspect current DigitalOcean metadata without a Workflow project or direct
+API integration. Supply `DIGITALOCEAN_TOKEN` through the caller's protected
+environment with only the read permissions required for the selected operation.
+
+```sh
+wfctl plugin run workflow-plugin-digitalocean -- digitalocean inspect account
+wfctl plugin run workflow-plugin-digitalocean -- digitalocean inspect droplets-by-tag "$RESOURCE_TAG"
+wfctl plugin run workflow-plugin-digitalocean -- digitalocean inspect image "$IMAGE_SLUG"
+wfctl plugin run workflow-plugin-digitalocean -- digitalocean inspect size "$SIZE_SLUG"
+wfctl plugin run workflow-plugin-digitalocean -- digitalocean inspect droplet "$DROPLET_ID"
+```
+
+Each successful command writes one bounded JSON object to stdout:
+
+- `account`: observed account status and team UUID.
+- `droplets-by-tag`: complete bounded census of the exact tag, with
+  `droplets` and `meta.total`; incomplete or contradictory pages fail.
+- `image`: exact observed image ID, slug, status and available regions.
+- `size`: one exact selected row in `sizes` and `meta.total: 1`, after
+  checking the entire bounded catalog for completeness and unique slugs.
+  The row includes availability, regions, CPU, memory, disk and live hourly
+  and monthly USD prices. The total describes the returned selection.
+- `droplet`: exact numeric ID, name, size, region, image, creation time,
+  tags, volume IDs, backup IDs and features. An exact provider HTTP 404 with
+  `id: "not_found"` instead returns
+  `{"id":"not_found","provider_id":"<requested ID>"}`.
+
+Unknown, incomplete, malformed, forbidden or failed observations return a
+nonzero exit status, not an absence result. These commands never create,
+change or delete resources, and do not print raw provider response bodies or
+credentials. The caller must still verify its expected account, resource
+identity, prices, and other policy constraints against the observation.
+A catalog or resource observation is not authorization to mutate it later.
+
 ## App Platform outputs
 
 `infra.container_service` reads expose App Platform ingress and deployment
