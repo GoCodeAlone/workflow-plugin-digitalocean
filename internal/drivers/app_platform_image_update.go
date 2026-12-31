@@ -152,16 +152,23 @@ func prepareAppImageSpecWithCategory(body []byte, req appImageUpdate, refusalCat
 	}
 	setCategory("env_pin")
 	if req.EnvPin != nil {
-		location, err := qualifiedAppImageEnvPin(app.Spec, desired, req.Targets, *req.EnvPin)
-		if err != nil {
+		location, scope, category := qualifiedAppImageEnvPin(app.Spec, desired, req.Targets, *req.EnvPin)
+		if category != "" {
+			setCategory(category)
 			return nil, errAppImageSpec
 		}
-		activeLocation, err := qualifiedAppImageEnvPin(app.Active.Spec, active, req.Targets, *req.EnvPin)
-		if err != nil || location.kind != activeLocation.kind {
+		activeLocation, activeScope, category := qualifiedAppImageEnvPin(app.Active.Spec, active, req.Targets, *req.EnvPin)
+		if category != "" {
+			setCategory(category)
+			return nil, errAppImageSpec
+		}
+		if location.kind != activeLocation.kind || scope != activeScope {
+			setCategory("env_pin_location")
 			return nil, errAppImageSpec
 		}
 		span, ok := pos.envValues[location]
 		if !ok {
+			setCategory("env_pin_span")
 			return nil, errAppImageSpec
 		}
 		edits = append(edits, edit{span, strconv.Quote(req.EnvPin.NextSHA256)})
@@ -487,19 +494,20 @@ func validRawSHA(s string) bool {
 	return validImageDigest("sha256:"+s) && s != strings.Repeat("0", 64)
 }
 
-func qualifiedAppImageEnvPin(spec rawAppObject, components map[string][]rawAppObject, targets []appImageTarget, pin AppImageEnvPin) (appImageEnvLocation, error) {
-	refuse := func() (appImageEnvLocation, error) { return appImageEnvLocation{}, errAppImageSpec }
+// qualifiedAppImageEnvPin returns only closed refusal categories. The actual
+// provider value and raw metadata never become diagnostic output.
+func qualifiedAppImageEnvPin(spec rawAppObject, components map[string][]rawAppObject, targets []appImageTarget, pin AppImageEnvPin) (appImageEnvLocation, string, string) {
+	refuse := func(category string) (appImageEnvLocation, string, string) {
+		return appImageEnvLocation{}, "", category
+	}
 	if pin.Key == "" || len(pin.Key) > 128 || !validRawSHA(pin.ExpectedSHA256) || !validRawSHA(pin.NextSHA256) || pin.ExpectedSHA256 == pin.NextSHA256 {
-		return refuse()
+		return refuse("env_pin_intent")
 	}
 	for i, r := range pin.Key {
 		if !((r >= 'A' && r <= 'Z') || r == '_' || (i > 0 && r >= '0' && r <= '9')) {
-			return refuse()
+			return refuse("env_pin_intent")
 		}
 	}
-	// Only a component whose image is being changed may have its associated
-	// digest pin changed. The pin can reside at app or component scope but
-	// must be uniquely present across both, never shadowed.
 	matching := 0
 	for _, target := range targets {
 		if target.Kind == pin.ComponentKind && target.Name == pin.ComponentName {
@@ -507,22 +515,23 @@ func qualifiedAppImageEnvPin(spec rawAppObject, components map[string][]rawAppOb
 		}
 	}
 	if matching != 1 {
-		return refuse()
+		return refuse("env_pin_intent")
 	}
 	componentIndex := -1
 	for i, component := range components[pin.ComponentKind] {
 		var name string
 		if json.Unmarshal(component["name"], &name) != nil {
-			return refuse()
+			return refuse("env_pin_shape")
 		}
 		if name == pin.ComponentName {
 			componentIndex = i
 		}
 	}
 	if componentIndex < 0 {
-		return refuse()
+		return refuse("env_pin_location")
 	}
 	var match *appImageEnvLocation
+	var effectiveScope string
 	for _, set := range []struct {
 		kind      string
 		component int
@@ -536,30 +545,88 @@ func qualifiedAppImageEnvPin(spec rawAppObject, components map[string][]rawAppOb
 		}
 		var rows []rawAppObject
 		if json.Unmarshal(set.raw, &rows) != nil || rows == nil {
-			return refuse()
+			return refuse("env_pin_shape")
 		}
 		for i, row := range rows {
 			var key string
 			if json.Unmarshal(row["key"], &key) != nil || key == "" {
-				return refuse()
+				return refuse("env_pin_shape")
 			}
 			if !strings.EqualFold(key, pin.Key) {
 				continue
 			}
 			if key != pin.Key || match != nil {
-				return refuse()
+				return refuse("env_pin_duplicate")
 			}
-			var typ, scope, value string
-			if json.Unmarshal(row["type"], &typ) != nil || typ != "GENERAL" ||
-				json.Unmarshal(row["scope"], &scope) != nil || (scope != "RUN_TIME" && scope != "RUN_AND_BUILD_TIME") ||
-				json.Unmarshal(row["value"], &value) != nil || value != pin.ExpectedSHA256 {
-				return refuse()
+			// The App Platform API defaults omitted type to GENERAL and
+			// omitted scope to RUN_AND_BUILD_TIME. Explicit null, empty or
+			// invalid values are not omission. Keep the raw fields untouched.
+			typ, scope := "GENERAL", "RUN_AND_BUILD_TIME"
+			if raw, present := row["type"]; present {
+				typ = ""
+				if json.Unmarshal(raw, &typ) != nil || typ != "GENERAL" {
+					return refuse("env_pin_type")
+				}
+			}
+			if raw, present := row["scope"]; present {
+				scope = ""
+				if json.Unmarshal(raw, &scope) != nil || (scope != "RUN_TIME" && scope != "RUN_AND_BUILD_TIME") {
+					return refuse("env_pin_scope")
+				}
+			}
+			var value string
+			if json.Unmarshal(row["value"], &value) != nil || value != pin.ExpectedSHA256 {
+				return refuse("env_pin_value")
 			}
 			match = &appImageEnvLocation{set.kind, set.component, i}
+			effectiveScope = scope
 		}
 	}
 	if match == nil {
-		return refuse()
+		return refuse("env_pin_missing")
 	}
-	return *match, nil
+	if match.kind == "" {
+		// App-level environment is shared by executable components. An
+		// image-promotion request must own every potentially affected
+		// component, and none may shadow the shared pin. Jobs, static
+		// sites and functions cannot be image targets in this contract.
+		for _, kind := range []string{"services", "workers", "jobs", "static_sites", "functions"} {
+			for index, component := range components[kind] {
+				var name string
+				if json.Unmarshal(component["name"], &name) != nil {
+					return refuse("env_pin_shape")
+				}
+				count := 0
+				for _, target := range targets {
+					if target.Kind == kind && target.Name == name {
+						count++
+					}
+				}
+				if count != 1 {
+					return refuse("env_pin_shared_scope")
+				}
+				if kind == pin.ComponentKind && index == componentIndex {
+					continue // Already checked app+component shadowing above.
+				}
+				raw := component["envs"]
+				if len(raw) == 0 {
+					continue
+				}
+				var rows []rawAppObject
+				if json.Unmarshal(raw, &rows) != nil || rows == nil {
+					return refuse("env_pin_shape")
+				}
+				for _, row := range rows {
+					var key string
+					if json.Unmarshal(row["key"], &key) != nil || key == "" {
+						return refuse("env_pin_shape")
+					}
+					if strings.EqualFold(key, pin.Key) {
+						return refuse("env_pin_duplicate")
+					}
+				}
+			}
+		}
+	}
+	return *match, effectiveScope, ""
 }

@@ -23,9 +23,9 @@ import (
 const cliFixtureApp = "12345678-1111-4444-8888-123456789abc"
 const cliFixtureActive = "12345678-2222-4444-8888-123456789abc"
 const cliFixtureHistorical = "12345678-3333-4444-8888-123456789abc"
-const cliFixtureSpec = `{"name":"fixture","envs":[{"key":"APP_CONFIG_DIGEST","type":"GENERAL","scope":"RUN_TIME","value":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"key":"PASSWORD","type":"SECRET","value":"EV[1:YWJj:ZGVm]"}],"services":[{"name":"web","instance_count":1,"image":{"registry_type":"DOCR","registry":"fixture-registry","repository":"web","digest":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"opaque":{"extension":[true,false,null,17]}}],"workers":[{"name":"heartbeat","instance_count":1,"image":{"registry_type":"DOCR","registry":"fixture-registry","repository":"heart","digest":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}]}`
-const cliFixturePre = "96a4293f86aac6f7e96ed18fd963943405539bdf441f0a8d4511a96f49e8e993"
-const cliFixturePost = "49fcb306f2b89bb2c3e428e9905fba05f559127d09425c494f6680d582c7393f"
+const cliFixtureSpec = `{"name":"fixture","envs":[{"key":"PASSWORD","type":"SECRET","value":"EV[1:YWJj:ZGVm]"}],"services":[{"name":"web","envs":[{"key":"APP_CONFIG_DIGEST","type":"GENERAL","scope":"RUN_TIME","value":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}],"instance_count":1,"image":{"registry_type":"DOCR","registry":"fixture-registry","repository":"web","digest":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},"opaque":{"extension":[true,false,null,17]}}],"workers":[{"name":"heartbeat","instance_count":1,"image":{"registry_type":"DOCR","registry":"fixture-registry","repository":"heart","digest":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}}]}`
+const cliFixturePre = "d7abb4586a3398c931912a04aac8cf4048dfc8e1c16784df89a7aa0d7a56ddf2"
+const cliFixturePost = "a843ffe6af574ad9a090eda38222ce0c6fc3fc7f46b1a11bcde2b27a3158330b"
 
 func guardedCLIIntent() drivers.GuardedAppImageIntent {
 	return drivers.GuardedAppImageIntent{AppID: cliFixtureApp, ActiveDeploymentID: cliFixtureActive, ExpectedSpecSHA256: cliFixturePre,
