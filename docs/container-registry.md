@@ -143,3 +143,18 @@ When in doubt: multiple projects on one account → Shared. Single-project accou
 - **Account-singleton.** The driver uses godo's `Registry.Get(ctx)` and `Registry.Delete(ctx)` (no name parameter), so it can only manage one registry per account regardless of plan tier. On Professional accounts that legitimately have multiple registries, the others must be managed out-of-band.
 - **No in-place updates.** DOCR doesn't support tier or region changes after creation. The driver's `Update` returns current state without modification; tier/region drift is not reconciled.
 - **Idempotent Create**, but only for **same name + region**. Creating a registry with a different name when one already exists fails on the DO API side, not at plan time. Catch this earlier with the deploy-time verification snippet above.
+
+## Read-only tag inventory and retention preview
+
+Use the owning plugin's existing named registry SDK path with an independently scoped read-only DigitalOcean token. The plugin does not request registry write credentials for these operations.
+
+```sh
+wfctl plugin run workflow-plugin-digitalocean -- digitalocean registry inventory --registry myorg-registry --repository myproj-api
+wfctl plugin run workflow-plugin-digitalocean -- digitalocean registry retention-plan --registry myorg-registry --repository myproj-api --policy-json '{"version":"digitalocean.registry-retention-policy.v1","registry":"myorg-registry","repository":"myproj-api","keep_latest_distinct_digests":5,"minimum_age_seconds":604800,"protected_set_complete":false,"protected_digests":[],"protected_tags":[]}'
+```
+
+The example retention policy deliberately refuses: replace the two explicit protection lists with verified references from all affected consumers (active, desired, pending and rollback deployments; ongoing or uncertain promotions) and assert completeness only after verifying that evidence. Any unresolved protected reference refuses the plan. The lists must be supplied even when demonstrably empty; do not include credentials in this nonsecret bounded policy.
+
+Inventory returns a complete bounded tag census, sorted by tag, with known provider update times and an observation start time. Missing age remains unknown. This is not an atomic snapshot, a full manifest census or a measurement of reclaimable bytes. The retention preview preserves whole protected digest groups, unknown/future-age groups, the latest configured distinct known digests, and groups with any recent tag. Remaining old unprotected tags are merely candidates. Plan hashes cover the exact deterministic Go JSON encoding of typed inventory and policy (without a trailing LF); policy array order is retained.
+
+Both commands are read-only. A preview always has `delete_authorized: false`; this plugin command does not delete tags, manifests or registries or initiate garbage collection. A later owner-authorized action would require fresh exact inventory and protected-reference revalidation. Untagged manifests can still serve digest-pinned deployments; shared layers, manifests and registry-wide GC require separate custody and storage evidence.

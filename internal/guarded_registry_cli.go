@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -37,8 +38,8 @@ const (
 )
 
 type guardedRegistryRequest struct {
-	operation, registry, repository, tag, mode, configDir string
-	expiry                                                int
+	operation, registry, repository, tag, mode, configDir, policyJSON string
+	expiry                                                            int
 }
 
 // RunGuardedRegistryCLI uses only the named registry SDK, with an explicit
@@ -99,11 +100,24 @@ func parseGuardedRegistryArgs(args []string) (guardedRegistryRequest, bool) {
 			filepath.IsAbs(r.configDir) && filepath.Clean(r.configDir) == r.configDir
 	case "census":
 		r.repository, r.tag = values["--repository"], values["--tag"]
-		return r, len(values) == 3 && len(r.repository) <= 255 &&
-			registryRepositoryPattern.MatchString(r.repository) && registryTagPattern.MatchString(r.tag)
+		return r, len(values) == 3 && validRegistryRepository(r.repository) && registryTagPattern.MatchString(r.tag)
+	case "inventory":
+		r.repository = values["--repository"]
+		return r, len(values) == 2 && validRegistryRepository(r.repository)
+	case "retention-plan":
+		r.repository, r.policyJSON = values["--repository"], values["--policy-json"]
+		return r, len(values) == 3 && validRegistryRepository(r.repository) && len(r.policyJSON) <= registryRetentionPolicyLimit
 	default:
 		return r, false
 	}
+}
+
+func validRegistryRepository(repository string) bool {
+	return len(repository) <= 255 && registryRepositoryPattern.MatchString(repository)
+}
+
+func (r guardedRegistryRequest) tagRead() bool {
+	return r.operation == "census" || r.operation == "inventory" || r.operation == "retention-plan"
 }
 
 type registryCensus struct {
@@ -175,7 +189,7 @@ func registryCensusCanonicalKeys(obj map[string]json.RawMessage, keys ...string)
 func (t guardedRegistryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	r := t.request
 	fail := func(stage, category string) (*http.Response, error) {
-		if r.operation == "census" {
+		if r.tagRead() {
 			return nil, registryCensusFailure{stage, category}
 		}
 		return nil, errGuardedRegistry
@@ -225,7 +239,7 @@ func (t guardedRegistryTransport) RoundTrip(req *http.Request) (*http.Response, 
 	if !ok {
 		return fail("request", "wire_shape")
 	}
-	if r.operation == "census" {
+	if r.tagRead() {
 		// Zero/default SDK metadata and missing/null lists are not evidence.
 		var fields, meta map[string]json.RawMessage
 		var tags []json.RawMessage
@@ -265,6 +279,9 @@ func (t guardedRegistryTransport) RoundTrip(req *http.Request) (*http.Response, 
 		for _, raw := range tags {
 			var row map[string]json.RawMessage
 			if json.Unmarshal(raw, &row) != nil || !registryCensusCanonicalKeys(row, "registry_name", "repository", "tag", "manifest_digest") {
+				return fail("page", "row_identity")
+			}
+			if r.operation != "census" && !registryCensusCanonicalKeys(row, "updated_at") {
 				return fail("page", "row_identity")
 			}
 			for _, key := range []string{"registry_name", "repository", "tag", "manifest_digest"} {
@@ -324,72 +341,124 @@ func runGuardedRegistry(ctx context.Context, r guardedRegistryRequest, base http
 		}
 		return writeRegistryReceipt(out, registryCredentialReceipt{r.registry, r.mode, r.expiry, true})
 	}
+	var policy registryRetentionPolicy
+	if r.operation == "retention-plan" {
+		var err error
+		policy, err = parseRegistryRetentionPolicy(r.policyJSON, r.registry, r.repository)
+		if err != nil {
+			return errGuardedRegistry
+		}
+	}
+	inventory, err := collectRegistryTags(ctx, r, newClient)
+	if err != nil {
+		return err
+	}
+	switch r.operation {
+	case "inventory":
+		if ctx.Err() != nil {
+			return registryCensusFailure{"census", "deadline"}
+		}
+		return writeRegistryInventoryReceipt(out, inventory)
+	case "retention-plan":
+		plan, err := planRegistryRetention(inventory, policy)
+		if err != nil {
+			return errGuardedRegistry
+		}
+		if ctx.Err() != nil {
+			return registryCensusFailure{"census", "deadline"}
+		}
+		return writeRegistryInventoryReceipt(out, plan)
+	case "census":
+		result := registryCensus{Registry: r.registry, Repository: r.repository, Tag: r.tag, Total: inventory.Total}
+		for _, row := range inventory.Rows {
+			if row.Tag == r.tag {
+				result.Present, result.ManifestDigest = true, row.ManifestDigest
+				break
+			}
+		}
+		return writeRegistryReceipt(out, result)
+	default:
+		return errGuardedRegistryArgs
+	}
+}
+
+func collectRegistryTags(ctx context.Context, r guardedRegistryRequest, newClient func(int) *godo.Client) (registryTagInventory, error) {
+	var empty registryTagInventory
 	// The provider offers a paginated list, not an exact tag GET. Iterate
 	// locally constructed page numbers only; links are evidence, never URLs
 	// to follow. No success (even a found target) until the complete bounded
 	// set and stable total are established.
-	result := registryCensus{Registry: r.registry, Repository: r.repository, Tag: r.tag}
+	result := registryTagInventory{Version: registryTagInventoryVersion, Registry: r.registry, Repository: r.repository, Rows: []registryInventoryRow{}}
 	seen := make(map[string]bool)
+	digests := make(map[string]bool)
 	total := -1
+	observedAt := time.Now().UTC().Format(time.RFC3339Nano)
 	for page := 1; page <= registryCensusMaxPages; page++ {
 		if ctx.Err() != nil {
-			return registryCensusFailure{"census", "deadline"}
+			return empty, registryCensusFailure{"census", "deadline"}
 		}
-		if page > 1 {
-			client = newClient(page)
-		}
-		tags, resp, err := client.Registries.ListRepositoryTags(ctx, r.registry, r.repository, &godo.ListOptions{Page: page, PerPage: registryCensusLimit})
+		tags, resp, err := newClient(page).Registries.ListRepositoryTags(ctx, r.registry, r.repository, &godo.ListOptions{Page: page, PerPage: registryCensusLimit})
 		if ctx.Err() != nil {
-			return registryCensusFailure{"census", "deadline"}
+			return empty, registryCensusFailure{"census", "deadline"}
 		}
 		if err != nil {
 			var fault registryCensusFailure
 			if errors.As(err, &fault) {
-				return fault
+				return empty, fault
 			}
-			return registryCensusFailure{"request", "request_unproved"}
+			return empty, registryCensusFailure{"request", "request_unproved"}
 		}
 		if resp == nil || resp.Meta == nil || resp.Meta.Total < 0 {
-			return registryCensusFailure{"page", "page_total"}
+			return empty, registryCensusFailure{"page", "page_total"}
 		}
 		if total < 0 {
 			total = resp.Meta.Total
 		} else if total != resp.Meta.Total {
-			return registryCensusFailure{"page", "page_total"}
+			return empty, registryCensusFailure{"page", "page_total"}
 		}
 		if total > registryCensusLimit*registryCensusMaxPages {
-			return registryCensusFailure{"page", "page_bound"}
+			return empty, registryCensusFailure{"page", "page_bound"}
 		}
 		remaining := total - (page-1)*registryCensusLimit
 		if remaining < 0 || len(tags) != min(remaining, registryCensusLimit) {
-			return registryCensusFailure{"page", "page_total"}
+			return empty, registryCensusFailure{"page", "page_total"}
 		}
 		last := max(1, (total+registryCensusLimit-1)/registryCensusLimit)
 		if !registryCensusLinks(r, resp.Links, page, last) {
-			return registryCensusFailure{"page", "page_links"}
+			return empty, registryCensusFailure{"page", "page_links"}
 		}
 		for _, row := range tags {
 			if row == nil || row.RegistryName != r.registry || row.Repository != r.repository ||
 				!registryTagPattern.MatchString(row.Tag) || !registryDigestPattern.MatchString(row.ManifestDigest) || seen[row.Tag] {
-				return registryCensusFailure{"page", "row_identity"}
+				return empty, registryCensusFailure{"page", "row_identity"}
 			}
 			seen[row.Tag] = true
-			if row.Tag == r.tag {
-				result.Present, result.ManifestDigest = true, row.ManifestDigest
+			digests[row.ManifestDigest] = true
+			entry := registryInventoryRow{Tag: row.Tag, ManifestDigest: row.ManifestDigest}
+			if !row.UpdatedAt.IsZero() {
+				stamp := row.UpdatedAt.UTC().Format(time.RFC3339Nano)
+				entry.UpdatedAt = &stamp
 			}
+			result.Rows = append(result.Rows, entry)
 		}
 		if page == last {
 			if len(seen) != total {
-				return registryCensusFailure{"page", "page_total"}
+				return empty, registryCensusFailure{"page", "page_total"}
 			}
 			result.Total = total
 			if ctx.Err() != nil {
-				return registryCensusFailure{"census", "deadline"}
+				return empty, registryCensusFailure{"census", "deadline"}
 			}
-			return writeRegistryReceipt(out, result)
+			sort.Slice(result.Rows, func(i, j int) bool { return result.Rows[i].Tag < result.Rows[j].Tag })
+			result.UniqueDigests = len(digests)
+			result.ObservedAt = observedAt
+			if ctx.Err() != nil {
+				return empty, registryCensusFailure{"census", "deadline"}
+			}
+			return result, nil
 		}
 	}
-	return registryCensusFailure{"page", "page_bound"}
+	return empty, registryCensusFailure{"page", "page_bound"}
 }
 
 func registryCensusLinks(r guardedRegistryRequest, links *godo.Links, page, last int) bool {
