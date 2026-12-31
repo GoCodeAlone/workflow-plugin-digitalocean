@@ -55,6 +55,7 @@ type appPlatformMigrationRepairClient interface {
 // AppPlatformDriver manages DigitalOcean App Platform (infra.container_service).
 type AppPlatformDriver struct {
 	client             AppPlatformClient
+	archiveClient      *godo.Client
 	regClient          RegistryClient // NEW: image-presence pre-flight; nil-safe (skips check if nil)
 	dnsClient          DomainsClient
 	region             string
@@ -66,11 +67,13 @@ type AppPlatformDriver struct {
 type appDeploymentWaitState struct {
 	targetDeploymentID         string
 	previousActiveDeploymentID string
+	archiveTarget              *bool
+	archiveExpectedSpecDigest  string
 }
 
 // NewAppPlatformDriver creates an AppPlatformDriver backed by a real godo client.
 func NewAppPlatformDriver(c *godo.Client, region string) *AppPlatformDriver {
-	return &AppPlatformDriver{client: c.Apps, regClient: c.Registry, dnsClient: c.Domains, region: region}
+	return &AppPlatformDriver{client: c.Apps, archiveClient: c, regClient: c.Registry, dnsClient: c.Domains, region: region}
 }
 
 // NewAppPlatformDriverWithClient creates a driver with an injected apps client (for tests).
@@ -103,6 +106,13 @@ func NewAppPlatformDriverWithDNSClientAndDomainProbe(c AppPlatformClient, dns Do
 }
 
 func (d *AppPlatformDriver) Create(ctx context.Context, spec interfaces.ResourceSpec) (*interfaces.ResourceOutput, error) {
+	archive, err := appArchiveIntent(spec.Config)
+	if err != nil {
+		return nil, err
+	}
+	if archive != nil && *archive {
+		return nil, errors.New("archive requires an existing App Platform application")
+	}
 	if region, _ := spec.Config["region"].(string); region != "" {
 		if err := validateAppPlatformRegion(region); err != nil {
 			return nil, fmt.Errorf("app platform create %q: %w", spec.Name, err)
@@ -175,6 +185,13 @@ func (d *AppPlatformDriver) findAppByName(ctx context.Context, name string) (*in
 }
 
 func (d *AppPlatformDriver) Update(ctx context.Context, ref interfaces.ResourceRef, spec interfaces.ResourceSpec) (*interfaces.ResourceOutput, error) {
+	archive, err := appArchiveIntent(spec.Config)
+	if err != nil {
+		return nil, err
+	}
+	if archive != nil && !isUUIDLike(ref.ProviderID) {
+		return nil, errors.New("archive intent requires exact App Platform ID")
+	}
 	if region, _ := spec.Config["region"].(string); region != "" {
 		if err := validateAppPlatformRegion(region); err != nil {
 			return nil, fmt.Errorf("app platform update %q: %w", spec.Name, err)
@@ -189,6 +206,9 @@ func (d *AppPlatformDriver) Update(ctx context.Context, ref interfaces.ResourceR
 	if err != nil {
 		return nil, err
 	}
+	if pending, _ := d.updateArchiveTarget(providerID); pending != nil {
+		return nil, errors.New("archive transition outcome must settle before another update")
+	}
 
 	region, _ := spec.Config["region"].(string)
 	if region == "" {
@@ -202,6 +222,25 @@ func (d *AppPlatformDriver) Update(ctx context.Context, ref interfaces.ResourceR
 	current, _, err := d.client.Get(ctx, providerID)
 	if err != nil {
 		return nil, fmt.Errorf("app platform update %q: read current app: %w", ref.Name, WrapGodoError(err))
+	}
+	if current == nil || current.Spec == nil {
+		return nil, errors.New("current App Platform spec unavailable")
+	}
+	activeArchive, activeKnown := activeArchiveState(current)
+	currentArchive := specArchived(current.Spec)
+	if archive != nil {
+		if !archiveTransitionReady(current) {
+			return nil, errors.New("archive lifecycle has not settled")
+		}
+		if currentArchive != *archive {
+			return d.updateArchiveLifecycle(ctx, ref, appSpec, current, *archive)
+		}
+		if specMaintenanceEnabled(current.Spec) != *archive {
+			return nil, errors.New("archive mode does not match observed maintenance enabled state")
+		}
+	}
+	if currentArchive || (activeKnown && activeArchive) {
+		return nil, errors.New("restore the archived application explicitly before other updates")
 	}
 	previousActiveDeploymentID := deploymentID(current.ActiveDeployment)
 
@@ -404,6 +443,10 @@ func (d *AppPlatformDriver) resolveProviderID(ctx context.Context, ref interface
 }
 
 func (d *AppPlatformDriver) Diff(ctx context.Context, desired interfaces.ResourceSpec, current *interfaces.ResourceOutput) (*interfaces.DiffResult, error) {
+	archive, err := appArchiveIntent(desired.Config)
+	if err != nil {
+		return nil, err
+	}
 	if err := validateConfiguredAppImages(desired.Config); err != nil {
 		return nil, err
 	}
@@ -423,9 +466,29 @@ func (d *AppPlatformDriver) Diff(ctx context.Context, desired interfaces.Resourc
 	}
 
 	if current == nil {
+		if archive != nil && *archive {
+			return nil, errors.New("archive requires an existing App Platform application")
+		}
 		return &interfaces.DiffResult{NeedsUpdate: true}, nil
 	}
+	if pending, _ := d.updateArchiveTarget(current.ProviderID); pending != nil {
+		return nil, errors.New("archive transition outcome must settle before another plan")
+	}
 	var changes []interfaces.FieldChange
+	currentArchive, archiveKnown := current.Outputs["maintenance_archive_desired"].(bool)
+	if archive != nil {
+		active, activeKnown := current.Outputs["maintenance_archive_active"].(bool)
+		settled, settledKnown := current.Outputs["maintenance_archive_settled"].(bool)
+		enabled, enabledKnown := current.Outputs["maintenance_enabled_desired"].(bool)
+		if !enabledKnown || !archiveKnown || !activeKnown || !settledKnown || !settled || currentArchive != active {
+			return nil, errors.New("refresh and settle App Platform archive readback before planning")
+		}
+		if *archive != currentArchive {
+			changes = append(changes, interfaces.FieldChange{Path: "maintenance.archive", Old: currentArchive, New: *archive})
+		} else if enabled != *archive {
+			return nil, errors.New("archive mode does not match observed maintenance enabled state")
+		}
+	}
 	if _, configured := desired.Config["image"]; configured {
 		selector, err := imageSpecFromConfig(desired.Config)
 		if err != nil {
@@ -580,6 +643,12 @@ func (d *AppPlatformDriver) Diff(ctx context.Context, desired interfaces.Resourc
 		}
 	}
 
+	if archive != nil && *archive != currentArchive && (len(changes) != 1 || needsReplace) {
+		return nil, errors.New("archive transition must be separate from other application changes")
+	}
+	if currentArchive && len(changes) > 0 && (archive == nil || *archive) {
+		return nil, errors.New("restore the archived application explicitly before other updates")
+	}
 	return &interfaces.DiffResult{
 		NeedsUpdate:  len(changes) > 0,
 		NeedsReplace: needsReplace,
@@ -691,7 +760,16 @@ func (d *AppPlatformDriver) HealthCheck(ctx context.Context, ref interfaces.Reso
 	if err != nil {
 		return &interfaces.HealthResult{Healthy: false, Message: err.Error()}, nil
 	}
-	app, _, err := d.client.Get(ctx, providerID)
+	archiveTarget, expectedArchiveDigest := d.updateArchiveTarget(providerID)
+	var app *godo.App
+	if archiveTarget != nil {
+		if d.archiveClient == nil || expectedArchiveDigest == "" {
+			return &interfaces.HealthResult{Healthy: false, Message: "archive transition custody unavailable"}, nil
+		}
+		app, err = readTypedArchiveApp(ctx, d.archiveClient, providerID)
+	} else {
+		app, _, err = d.client.Get(ctx, providerID)
+	}
 	if err != nil {
 		return &interfaces.HealthResult{Healthy: false, Message: err.Error()}, nil
 	}
@@ -706,6 +784,15 @@ func (d *AppPlatformDriver) HealthCheck(ctx context.Context, ref interfaces.Reso
 		if err := deploymentHealthError(ref.Name, dep); err != nil {
 			return &interfaces.HealthResult{Healthy: false, Message: err.Error()}, nil
 		}
+		if archiveTarget != nil {
+			if err := archiveHealthError(app, *archiveTarget, dep, expectedArchiveDigest); err != nil {
+				return &interfaces.HealthResult{Healthy: false, Message: err.Error()}, nil
+			}
+			if *archiveTarget {
+				d.clearUpdateDeploymentState(providerID)
+				return &interfaces.HealthResult{Healthy: true, Message: "archive deployment active"}, nil
+			}
+		}
 		if err := d.reconcileAppDomainCNAMEs(ctx, app, appDomains(app)); err != nil {
 			return &interfaces.HealthResult{Healthy: false, Message: err.Error()}, nil
 		}
@@ -714,6 +801,17 @@ func (d *AppPlatformDriver) HealthCheck(ctx context.Context, ref interfaces.Reso
 		}
 		d.clearUpdateDeploymentState(providerID)
 		return &interfaces.HealthResult{Healthy: true}, nil
+	}
+	if app != nil && app.Spec != nil {
+		activeArchive, activeKnown := activeArchiveState(app)
+		if specArchived(app.Spec) || (activeKnown && activeArchive) {
+			if err := archiveHealthError(app, specArchived(app.Spec), nil, ""); err != nil {
+				return &interfaces.HealthResult{Healthy: false, Message: err.Error()}, nil
+			}
+			if specArchived(app.Spec) {
+				return &interfaces.HealthResult{Healthy: true, Message: "archive deployment active"}, nil
+			}
+		}
 	}
 	listFn := func(ctx context.Context, appID string) ([]*godo.Deployment, error) {
 		deps, _, err := d.client.ListDeployments(ctx, appID, &godo.ListOptions{Page: 1, PerPage: 1})
@@ -752,6 +850,15 @@ func (d *AppPlatformDriver) hasUpdateDeploymentState(providerID string) bool {
 	d.deploymentMu.Lock()
 	defer d.deploymentMu.Unlock()
 	return d.waitingDeployments != nil && d.waitingDeployments[providerID] != nil
+}
+
+func (d *AppPlatformDriver) updateArchiveTarget(providerID string) (*bool, string) {
+	d.deploymentMu.Lock()
+	defer d.deploymentMu.Unlock()
+	if state := d.waitingDeployments[providerID]; state != nil {
+		return state.archiveTarget, state.archiveExpectedSpecDigest
+	}
+	return nil, ""
 }
 
 func (d *AppPlatformDriver) clearUpdateDeploymentState(providerID string) {
@@ -1359,7 +1466,10 @@ func appOutput(app *godo.App) *interfaces.ResourceOutput {
 			// `vpc_uuid` records the App's VPC attachment so Diff can
 			// detect attachment drift. App Platform Update accepts VPC
 			// changes in-place; ForceNew not required.
-			"vpc_uuid": vpcUUIDFromSpec(app.Spec),
+			"vpc_uuid":                    vpcUUIDFromSpec(app.Spec),
+			"maintenance_archive_desired": specArchived(app.Spec),
+			"maintenance_enabled_desired": specMaintenanceEnabled(app.Spec),
+			"maintenance_archive_settled": archiveTransitionReady(app),
 		},
 		Status: "running",
 	}
@@ -1377,7 +1487,15 @@ func appOutput(app *godo.App) *interfaces.ResourceOutput {
 			out.Outputs["active_deployment_image_digests_source"] = "active_deployment.spec"
 		}
 	}
-	if app.ActiveDeployment == nil {
+	if activeArchive, known := activeArchiveState(app); known {
+		out.Outputs["maintenance_archive_active"] = activeArchive
+		if activeArchive && archiveTransitionReady(app) {
+			out.Status = "archived"
+		} else if activeArchive || specArchived(app.Spec) {
+			out.Status = "pending"
+		}
+	}
+	if app.ActiveDeployment == nil || (specArchived(app.Spec) && !archiveTransitionReady(app)) {
 		out.Status = "pending"
 	}
 	return out
