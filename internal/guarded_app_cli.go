@@ -1,0 +1,316 @@
+package internal
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"reflect"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/GoCodeAlone/workflow-plugin-digitalocean/internal/drivers"
+	"github.com/digitalocean/godo"
+	"golang.org/x/oauth2"
+)
+
+var errGuardedAppCLI = errors.New("digitalocean app-image: invalid or unavailable operation")
+var errGuardedAppUnknown = errors.New("digitalocean app-image: update outcome unconfirmed")
+
+// Guarded App commands use the same registered CLI entry and provider SDK as
+// inspect. No raw provider response or credential enters stdout.
+func RunGuardedAppCLI(ctx context.Context, args []string, token string, out io.Writer) error {
+	if token == "" || strings.TrimSpace(token) != token {
+		return errGuardedAppCLI
+	}
+	return runGuardedAppCLI(ctx, args, &oauth2.Transport{Source: &tokenSource{token: token}, Base: http.DefaultTransport}, out)
+}
+
+func readGuardedAppCLIFile(path string, target any) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	info, statErr := f.Stat()
+	if statErr != nil || !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > 64<<10 {
+		_ = f.Close()
+		return false
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, (64<<10)+1))
+	closeErr := f.Close()
+	if err != nil || closeErr != nil || int64(len(raw)) != info.Size() || !drivers.ValidStrictJSONObject(raw) {
+		return false
+	}
+	d := json.NewDecoder(bytes.NewReader(raw))
+	d.DisallowUnknownFields()
+	if d.Decode(target) != nil || d.Decode(new(any)) != io.EOF {
+		return false
+	}
+	// DecodeStrict's normal field resolution is case-insensitive. Require
+	// exact typed field names throughout and no extra optional null values.
+	typed, err := json.Marshal(target)
+	if err != nil {
+		return false
+	}
+	var got, want any
+	a, b := json.NewDecoder(bytes.NewReader(raw)), json.NewDecoder(bytes.NewReader(typed))
+	a.UseNumber()
+	b.UseNumber()
+	return a.Decode(&got) == nil && b.Decode(&want) == nil && reflect.DeepEqual(got, want)
+}
+
+func runGuardedAppCLI(parent context.Context, args []string, transport http.RoundTripper, out io.Writer) error {
+	if parent == nil || parent.Err() != nil || transport == nil || out == nil || len(args) < 3 {
+		return errGuardedAppCLI
+	}
+	if args[0] == "observe" {
+		return runGuardedAppObserve(parent, args[1:], transport, out)
+	}
+	if args[1] != "--intent" ||
+		(args[0] != "plan" && args[0] != "apply") ||
+		(args[0] == "plan" && len(args) != 3) ||
+		(args[0] == "apply" && (len(args) != 5 || args[3] != "--review")) {
+		return errGuardedAppCLI
+	}
+	var intent drivers.GuardedAppImageIntent
+	if !readGuardedAppCLIFile(args[2], &intent) || !validGuardedAppCLIUUID(intent.AppID) || !validGuardedAppCLIUUID(intent.ActiveDeploymentID) {
+		return errGuardedAppCLI
+	}
+	var reviewed drivers.GuardedAppImagePlan
+	if args[0] == "apply" && !readGuardedAppCLIFile(args[4], &reviewed) {
+		return errGuardedAppCLI
+	}
+	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
+	defer cancel()
+	appPath := "/v2/apps/" + intent.AppID
+	deploymentPath := appPath + "/deployments/" + intent.ActiveDeploymentID
+	guard := &guardedAppTransport{base: transport, appPath: appPath, deploymentPath: deploymentPath, allowPut: args[0] == "apply"}
+	client := godo.NewClient(&http.Client{Transport: guard, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Timeout: 20 * time.Second})
+	backend := &guardedAppBackend{client: client, appID: intent.AppID, deploymentID: intent.ActiveDeploymentID}
+	var result any
+	if args[0] == "plan" {
+		plan, err := drivers.PlanGuardedAppImage(ctx, backend, intent)
+		if err != nil {
+			return errGuardedAppCLI
+		}
+		result = plan
+	} else {
+		if err := drivers.ApplyGuardedAppImage(ctx, backend, intent, reviewed); err != nil {
+			if guard.putAttempted.Load() {
+				return errGuardedAppUnknown
+			}
+			return errGuardedAppCLI
+		}
+		result = struct {
+			Disposition string                      `json:"disposition"`
+			Plan        drivers.GuardedAppImagePlan `json:"plan"`
+		}{"acknowledged", reviewed}
+	}
+	return emitGuardedAppCLIResult(ctx, guard, out, result)
+}
+
+// Any loss of a complete result after the one permitted PUT was attempted
+// is unknown. A caller must independently read back, not replay.
+func emitGuardedAppCLIResult(ctx context.Context, guard *guardedAppTransport, out io.Writer, result any) error {
+	refuse := func() error {
+		if guard.putAttempted.Load() {
+			return errGuardedAppUnknown
+		}
+		return errGuardedAppCLI
+	}
+	if ctx.Err() != nil {
+		return refuse()
+	}
+	raw, err := json.Marshal(result)
+	if err != nil || len(raw) >= 64<<10 {
+		return refuse()
+	}
+	raw = append(raw, '\n')
+	n, err := out.Write(raw)
+	if err != nil || n != len(raw) || ctx.Err() != nil {
+		return refuse()
+	}
+	return nil
+}
+
+func validGuardedAppCLIUUID(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i, r := range s {
+		if i == 8 || i == 13 || i == 18 || i == 23 {
+			if r != '-' {
+				return false
+			}
+		} else if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
+type guardedAppTransport struct {
+	base                                            http.RoundTripper
+	appPath, deploymentPath, selectedDeploymentPath string
+	allowCensus                                     bool
+	allowPut                                        bool
+	putAttempted                                    atomic.Bool
+}
+
+func (t *guardedAppTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req == nil || req.URL == nil || req.URL.Scheme != "https" || req.URL.Host != "api.digitalocean.com" ||
+		req.URL.User != nil || req.URL.RawQuery != "" || req.URL.RawPath != "" ||
+		(req.URL.Path != t.appPath && req.URL.Path != t.deploymentPath && req.URL.Path != t.selectedDeploymentPath &&
+			!(t.allowCensus && (req.URL.Path == t.appPath+"/health" || req.URL.Path == t.appPath+"/instances"))) {
+		return nil, errGuardedAppCLI
+	}
+	if req.Method == http.MethodPut {
+		if !t.allowPut || req.URL.Path != t.appPath || !t.putAttempted.CompareAndSwap(false, true) {
+			return nil, errGuardedAppCLI
+		}
+	} else if req.Method != http.MethodGet {
+		return nil, errGuardedAppCLI
+	}
+	resp, err := t.base.RoundTrip(req)
+	if err != nil || resp == nil || resp.Body == nil {
+		return nil, errGuardedAppCLI
+	}
+	raw, ok := drivers.ReadBoundedJSONObject(resp.Body, drivers.ProviderWireBodyLimit)
+	if !ok || resp.StatusCode != http.StatusOK {
+		return nil, errGuardedAppCLI
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(raw))
+	return resp, nil
+}
+
+type guardedAppBackend struct {
+	client              *godo.Client
+	appID, deploymentID string
+}
+
+func (b *guardedAppBackend) raw(ctx context.Context, method, path string, body any) ([]byte, error) {
+	req, err := b.client.NewRequest(ctx, method, path, body)
+	if err != nil {
+		return nil, errGuardedAppCLI
+	}
+	var out json.RawMessage
+	resp, err := b.client.Do(ctx, req, &out)
+	if err != nil || resp == nil || resp.StatusCode != http.StatusOK || !drivers.ValidStrictJSONObject(out) {
+		return nil, errGuardedAppCLI
+	}
+	return out, nil
+}
+func (b *guardedAppBackend) ReadApp(ctx context.Context, id string) ([]byte, error) {
+	if id != b.appID {
+		return nil, errGuardedAppCLI
+	}
+	return b.raw(ctx, http.MethodGet, "/v2/apps/"+id, nil)
+}
+func (b *guardedAppBackend) ReadDeployment(ctx context.Context, id, dep string) ([]byte, error) {
+	if id != b.appID || dep != b.deploymentID {
+		return nil, errGuardedAppCLI
+	}
+	return b.raw(ctx, http.MethodGet, "/v2/apps/"+id+"/deployments/"+dep, nil)
+}
+func (b *guardedAppBackend) UpdateAppSpec(ctx context.Context, id string, spec []byte) error {
+	if id != b.appID || !drivers.ValidStrictJSONObject(spec) {
+		return errGuardedAppCLI
+	}
+	// godo.NewRequest/Do owns the provider transport. RawMessage preserves
+	// unknown AppSpec fields unlike the SDK AppSpec struct representation.
+	raw, err := b.raw(ctx, http.MethodPut, "/v2/apps/"+id, struct {
+		Spec json.RawMessage `json:"spec"`
+	}{spec})
+	if err != nil {
+		return errGuardedAppCLI
+	}
+	return drivers.ConfirmGuardedAppDesiredSpec(raw, id, spec)
+}
+
+func runGuardedAppObserve(parent context.Context, args []string, base http.RoundTripper, out io.Writer) error {
+	if len(args) != 2 && len(args) != 4 {
+		return errGuardedAppCLI
+	}
+	if args[0] != "--app" || !validGuardedAppCLIUUID(args[1]) {
+		return errGuardedAppCLI
+	}
+	appID := args[1]
+	selectedID := ""
+	if len(args) == 4 {
+		if args[2] != "--deployment" || !validGuardedAppCLIUUID(args[3]) {
+			return errGuardedAppCLI
+		}
+		selectedID = args[3]
+	}
+	ctx, cancel := context.WithTimeout(parent, 60*time.Second)
+	defer cancel()
+	appPath := "/v2/apps/" + appID
+	guard := &guardedAppTransport{base: base, appPath: appPath, allowCensus: true}
+	if selectedID != "" {
+		guard.selectedDeploymentPath = appPath + "/deployments/" + selectedID
+	}
+	client := godo.NewClient(&http.Client{Transport: guard, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }, Timeout: 20 * time.Second})
+	b := &guardedAppBackend{client: client, appID: appID}
+	app, err := b.ReadApp(ctx, appID)
+	if err != nil {
+		return errGuardedAppCLI
+	}
+	activeID, err := drivers.GuardedAppActiveDeploymentID(app, appID)
+	if err != nil || !validGuardedAppCLIUUID(activeID) {
+		return errGuardedAppCLI
+	}
+	guard.deploymentPath = appPath + "/deployments/" + activeID
+	b.deploymentID = activeID
+	active, err := b.ReadDeployment(ctx, appID, activeID)
+	if err != nil {
+		return errGuardedAppCLI
+	}
+	var selected []byte
+	if selectedID != "" {
+		if selectedID == activeID {
+			selected = active
+		} else {
+			selected, err = b.raw(ctx, http.MethodGet, guard.selectedDeploymentPath, nil)
+			if err != nil {
+				return errGuardedAppCLI
+			}
+		}
+	}
+	health, err := b.raw(ctx, http.MethodGet, appPath+"/health", nil)
+	if err != nil {
+		return errGuardedAppCLI
+	}
+	instances, err := b.raw(ctx, http.MethodGet, appPath+"/instances", nil)
+	if err != nil {
+		return errGuardedAppCLI
+	}
+	// Bracket the non-atomic census with a second exact app/active pointer
+	// observation. The caller still repeats the complete paired census for
+	// eligibility and termination proof.
+	finalApp, err := b.ReadApp(ctx, appID)
+	if err != nil {
+		return errGuardedAppCLI
+	}
+	observed, err := drivers.ProjectGuardedAppObservation(app, active, selected, health, instances, appID, selectedID)
+	if err != nil {
+		return errGuardedAppCLI
+	}
+	finalObserved, err := drivers.ProjectGuardedAppObservation(finalApp, active, selected, health, instances, appID, selectedID)
+	if err != nil || !reflect.DeepEqual(observed, finalObserved) || ctx.Err() != nil {
+		return errGuardedAppCLI
+	}
+	raw, err := json.Marshal(observed)
+	if err != nil || len(raw) > drivers.ProviderWireBodyLimit {
+		return errGuardedAppCLI
+	}
+	raw = append(raw, '\n')
+	n, err := out.Write(raw)
+	if err != nil || n != len(raw) {
+		return errGuardedAppCLI
+	}
+	return nil
+}

@@ -78,6 +78,39 @@ credentials. The caller must still verify its expected account, resource
 identity, prices, and other policy constraints against the observation.
 A catalog or resource observation is not authorization to mutate it later.
 
+## Guarded existing-app image operations
+
+The registered provider CLI can inspect an app's desired and independently
+read active deployment identities, complete spec digests, health counts and
+instance names without emitting opaque app environment or credential values.
+
+```sh
+wfctl plugin run workflow-plugin-digitalocean -- digitalocean app-image observe --app "$APP_ID"
+wfctl plugin run workflow-plugin-digitalocean -- digitalocean app-image observe --app "$APP_ID" --deployment "$PREVIOUS_DEPLOYMENT_ID"
+wfctl plugin run workflow-plugin-digitalocean -- digitalocean app-image plan --intent intent.json > reviewed-plan.json
+# Execute only after independent approval and while holding the owner writer fence.
+wfctl plugin run workflow-plugin-digitalocean -- digitalocean app-image apply --intent intent.json --review reviewed-plan.json
+```
+
+The intent is an exact typed JSON object with `app_id`,
+`active_deployment_id`, `expected_spec_sha256`, and one or more `targets`.
+Each target names an existing service or worker with `kind` (`services` or
+`workers`), `name`, `registry_type`, `registry`, `repository`,
+`expected_digest` and `next_digest`. An optional `env_pin` specifies only
+one existing nonsecret GENERAL runtime digest using `component_kind`,
+`component_name`, `key`, `expected_sha256` and `next_sha256`.
+It must not shadow an app-level or component variable, add a variable, or
+change secret values. Only the reviewed immutable image and digest pin
+selectors change. The canonical spec digest domain is sorted UTF-8 JSON with
+a final LF; unsupported nonintegral or out-of-range numbers refuse.
+
+Apply re-reads the exact app and independently selected active deployment
+before one PUT. It does not retry an unconfirmed update, claim provider-side
+CAS, or substitute its acknowledgment for a healthy deployment and complete
+replica observation. The owner must serialize competing writers, verify its
+exact app policy, and independently observe the new active deployment.
+Read-only and mutation credentials should be separately scoped.
+
 ## App Platform outputs
 
 `infra.container_service` reads expose App Platform ingress and deployment
