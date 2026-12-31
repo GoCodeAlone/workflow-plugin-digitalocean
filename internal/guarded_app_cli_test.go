@@ -192,9 +192,35 @@ func TestGuardedAppImageCLIActualSDKOnePut(t *testing.T) {
 }
 
 func TestGuardedAppObserveActualSDKCensus(t *testing.T) {
-	for _, mode := range []string{"exact", "missing_instances", "duplicate_instances", "alias", "drift"} {
+	for _, tc := range []struct {
+		mode, stage, category string
+		reads                 int32
+	}{
+		{"exact", "", "", 6},
+		{"transport", "app_read", "transport", 0},
+		{"app_auth", "app_read", "http_authorization", 1},
+		{"app_wire", "app_read", "wire_shape", 1},
+		{"active_id", "active_id", "app_identity", 1},
+		{"active_status", "active_deployment", "http_status", 2},
+		{"selected_status", "selected_deployment", "http_status", 3},
+		{"health_rate", "health_read", "http_rate_limited", 4},
+		{"instances_status", "instances_read", "http_status", 5},
+		{"reread_status", "app_reread", "http_status", 6},
+		{"desired_spec", "first_projection", "desired_spec", 6},
+		{"health_shape", "first_projection", "health_shape", 6},
+		{"missing_instances", "first_projection", "instances_shape", 6},
+		{"duplicate_instances", "first_projection", "instances_shape", 6},
+		{"alias", "first_projection", "instances_shape", 6},
+		{"second_projection", "second_projection", "app_identity", 6},
+		{"drift", "census_drift", "observation_changed", 6},
+	} {
+		mode := tc.mode
 		t.Run(mode, func(t *testing.T) {
 			var appReads, reads atomic.Int32
+			status := func(w http.ResponseWriter, code int) {
+				w.WriteHeader(code)
+				fmt.Fprint(w, `{"message":"RAW-CANARY"}`)
+			}
 			base := guardedCLIFixture(t, func(w http.ResponseWriter, r *http.Request) {
 				reads.Add(1)
 				if r.Method != "GET" {
@@ -204,18 +230,61 @@ func TestGuardedAppObserveActualSDKCensus(t *testing.T) {
 				switch r.URL.Path {
 				case path:
 					appReads.Add(1)
+					if mode == "app_auth" {
+						status(w, http.StatusForbidden)
+						return
+					}
+					if mode == "app_wire" {
+						fmt.Fprint(w, `not-json RAW-CANARY`)
+						return
+					}
+					if mode == "reread_status" && appReads.Load() == 2 {
+						status(w, http.StatusServiceUnavailable)
+						return
+					}
+					if mode == "active_id" {
+						fmt.Fprint(w, `{"app":{"id":"WRONG-CANARY"}}`)
+						return
+					}
 					spec := cliFixtureSpec
+					if mode == "desired_spec" {
+						spec = strings.Replace(spec, `17]`, `17.5]`, 1)
+					}
 					if mode == "drift" && appReads.Load() == 2 {
 						spec = strings.Replace(spec, `17]`, `18]`, 1)
 					}
-					fmt.Fprint(w, guardedCLIApp(spec))
+					app := guardedCLIApp(spec)
+					if mode == "second_projection" && appReads.Load() == 2 {
+						app = strings.Replace(app, `"default_ingress":"https://fixture.example.invalid",`, "", 1)
+					}
+					fmt.Fprint(w, app)
 				case path + "/deployments/" + cliFixtureActive:
+					if mode == "active_status" {
+						status(w, http.StatusNotFound)
+						return
+					}
 					fmt.Fprint(w, guardedCLIDeployment(cliFixtureActive, "ACTIVE", cliFixtureSpec))
 				case path + "/deployments/" + cliFixtureHistorical:
+					if mode == "selected_status" {
+						status(w, http.StatusNotFound)
+						return
+					}
 					fmt.Fprint(w, guardedCLIDeployment(cliFixtureHistorical, "SUPERSEDED", cliFixtureSpec))
 				case path + "/health":
+					if mode == "health_rate" {
+						status(w, http.StatusTooManyRequests)
+						return
+					}
+					if mode == "health_shape" {
+						fmt.Fprint(w, `{"message":"RAW-CANARY"}`)
+						return
+					}
 					fmt.Fprint(w, `{"app_health":{"components":[{"name":"web","state":"HEALTHY","replicas_desired":1,"replicas_ready":1},{"name":"heartbeat","state":"HEALTHY","replicas_desired":1,"replicas_ready":1}]}}`)
 				case path + "/instances":
+					if mode == "instances_status" {
+						status(w, http.StatusServiceUnavailable)
+						return
+					}
 					row := `{"component_name":"web","component_type":"SERVICE","instance_name":"web-1","instance_alias":"web-a"}`
 					worker := `{"component_name":"heartbeat","component_type":"WORKER","instance_name":"heart-1","instance_alias":"heart-a"}`
 					if mode == "missing_instances" {
@@ -235,11 +304,16 @@ func TestGuardedAppObserveActualSDKCensus(t *testing.T) {
 					fmt.Fprint(w, `{"message":"RAW-CANARY"}`)
 				}
 			})
+			if mode == "transport" {
+				base = inspectRoundTripFunc(func(*http.Request) (*http.Response, error) { return nil, errors.New("RAW-CANARY") })
+			}
 			var out bytes.Buffer
 			err := runGuardedAppCLI(t.Context(), []string{"observe", "--app", cliFixtureApp, "--deployment", cliFixtureHistorical}, base, &out)
 			if mode != "exact" {
-				if err == nil || out.Len() != 0 || strings.Contains(err.Error(), "RAW-CANARY") {
-					t.Fatal("invalid census accepted")
+				want, marshalErr := json.Marshal(guardedAppObservationRefusal{"digitalocean.guarded-app-observation-refusal.v1", guardedAppObserveStage(tc.stage), tc.category})
+				if err == nil || marshalErr != nil || reads.Load() != tc.reads || !bytes.Equal(out.Bytes(), append(want, '\n')) || strings.Contains(err.Error(), "RAW-CANARY") ||
+					strings.Contains(out.String(), "CANARY") || strings.Contains(out.String(), "PASSWORD") || strings.Contains(out.String(), cliFixtureApp) {
+					t.Fatalf("invalid census classification; expected %s/%s", tc.stage, tc.category)
 				}
 				return
 			}
@@ -250,6 +324,23 @@ func TestGuardedAppObserveActualSDKCensus(t *testing.T) {
 				t.Fatal("sanitized exact census incorrect")
 			}
 		})
+	}
+}
+
+func TestGuardedAppObserveInvocationRefusal(t *testing.T) {
+	for _, tc := range []struct {
+		token, category string
+		args            []string
+	}{
+		{" ", "credential_unavailable", []string{"observe", "--app", cliFixtureApp}},
+		{"synthetic-fixture-token", "invalid_arguments", []string{"observe", "--app", "RAW-CANARY"}},
+	} {
+		var out bytes.Buffer
+		err := RunGuardedAppCLI(t.Context(), tc.args, tc.token, &out)
+		want, _ := json.Marshal(guardedAppObservationRefusal{"digitalocean.guarded-app-observation-refusal.v1", "invocation", tc.category})
+		if err == nil || !bytes.Equal(out.Bytes(), append(want, '\n')) || strings.Contains(out.String(), "CANARY") {
+			t.Fatal("invocation refusal was not safe or exact")
+		}
 	}
 }
 
