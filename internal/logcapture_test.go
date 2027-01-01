@@ -2,11 +2,16 @@ package internal
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -355,4 +360,267 @@ func mustURL(t *testing.T, raw string) *url.URL {
 
 func wsURL(raw string) string {
 	return "ws" + strings.TrimPrefix(raw, "http")
+}
+
+func fixtureHistoricGzip(t *testing.T, raw []byte) []byte {
+	t.Helper()
+	var out bytes.Buffer
+	w := gzip.NewWriter(&out)
+	if _, err := w.Write(raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+func TestHistoricCaptureDecodesArchivedAndHTTPGzip(t *testing.T) {
+	raw := []byte("time=2027-01-01T09:57:41Z level=INFO msg=fixture\n")
+	zipped := fixtureHistoricGzip(t, raw)
+	double := fixtureHistoricGzip(t, zipped)
+	for _, tc := range []struct {
+		name, media, encoding string
+		body                  []byte
+		wantErr               bool
+	}{
+		{"plain", "text/plain", "", raw, false},
+		{"standalone archive", "application/gzip", "", zipped, false},
+		{"archive magic", "application/octet-stream", "", zipped, false},
+		{"HTTP encoding", "text/plain", "gzip", zipped, false},
+		{"HTTP archived type single encoding", "application/gzip", "gzip", zipped, false},
+		{"HTTP-wrapped archive", "application/gzip", "gzip", double, false},
+		{"truncated archive", "application/gzip", "", zipped[:len(zipped)-5], true},
+		{"invalid advertised archive", "application/gzip", "", raw, true},
+		{"invalid transport encoding", "text/plain", "br", raw, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get("Accept-Encoding") != "identity" {
+					t.Error("transport decoding not explicitly bounded")
+				}
+				w.Header().Set("Content-Type", tc.media)
+				if tc.encoding != "" {
+					w.Header().Set("Content-Encoding", tc.encoding)
+				}
+				_, _ = w.Write(tc.body)
+			}))
+			defer srv.Close()
+			got, wire, err := fetchCaptureLogBounded(t.Context(), srv.URL, 4096, 4096)
+			if tc.wantErr {
+				if err == nil || len(got) != 0 {
+					t.Fatal("malformed archive admitted")
+				}
+				return
+			}
+			if err != nil || !bytes.Equal(got, raw) || wire != len(tc.body) {
+				t.Fatalf("archive text or wire accounting mismatch: %v", err)
+			}
+		})
+	}
+}
+
+func TestHistoricCaptureBoundedRawAndDecoded(t *testing.T) {
+	raw := bytes.Repeat([]byte("x"), 256)
+	zipped := fixtureHistoricGzip(t, raw)
+	for _, tc := range []struct {
+		name, encoding string
+		body           []byte
+		wire, decoded  int
+	}{
+		{"raw input", "", raw, 128, 512},
+		{"gzip wire", "", zipped, len(zipped) - 1, 512},
+		{"gzip decoded", "", zipped, 512, 128},
+		{"HTTP decoded", "gzip", zipped, 512, 128},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if tc.encoding != "" {
+					w.Header().Set("Content-Encoding", tc.encoding)
+				}
+				_, _ = w.Write(tc.body)
+			}))
+			defer srv.Close()
+			got, _, err := fetchCaptureLogBounded(t.Context(), srv.URL, tc.wire, tc.decoded)
+			if !errors.Is(err, errHistoricLogsLimit) || len(got) != 0 {
+				t.Fatalf("oversized input admitted: %v", err)
+			}
+		})
+	}
+}
+
+func TestDOProviderHistoricCaptureCompleteArchiveSet(t *testing.T) {
+	for _, variant := range []string{"complete", "partial", "empty", "unavailable", "overlimit", "too-many"} {
+		t.Run(variant, func(t *testing.T) {
+			calls := map[string]int{}
+			var callsMu sync.Mutex
+			compressed := fixtureHistoricGzip(t, []byte("same\nsecond"))
+			large := bytes.Repeat([]byte("x"), 6<<20)
+			logs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				callsMu.Lock()
+				calls[r.URL.Path]++
+				callsMu.Unlock()
+				switch r.URL.Path {
+				case "/first":
+					_, _ = w.Write([]byte("first\nsame\n"))
+				case "/second":
+					w.Header().Set("Content-Type", "application/gzip")
+					_, _ = w.Write(compressed)
+				case "/third":
+					_, _ = w.Write([]byte("same\n"))
+				case "/empty":
+				case "/bad":
+					http.Error(w, "sensitive response body", http.StatusBadGateway)
+				case "/large1", "/large2":
+					_, _ = w.Write(large)
+				default:
+					t.Error("unexpected fixture log URL")
+					w.WriteHeader(http.StatusNotFound)
+				}
+			}))
+			defer logs.Close()
+			urls := []string{logs.URL + "/first", logs.URL + "/second?signature=secret", logs.URL + "/first", logs.URL + "/third"}
+			want := error(nil)
+			switch variant {
+			case "partial":
+				urls = []string{logs.URL + "/first", logs.URL + "/bad?signature=secret"}
+				want = errHistoricLogsPartial
+			case "empty":
+				urls = []string{logs.URL + "/empty"}
+				want = errHistoricLogsEmpty
+			case "unavailable":
+				urls = nil
+				want = errHistoricLogsUnavailable
+			case "overlimit":
+				urls = []string{logs.URL + "/large1", logs.URL + "/large2"}
+				want = errHistoricLogsLimit
+			case "too-many":
+				urls = make([]string, maxHistoricLogURLs+1)
+				for n := range urls {
+					urls[n] = logs.URL + "/first"
+				}
+				want = errHistoricLogsLimit
+			}
+			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/v2/apps/exact-app/deployments/exact-deployment/logs" {
+					t.Errorf("unexpected owning GetLogs route: %s", r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				if r.URL.Query().Get("type") != "RUN" || r.URL.Query().Get("tail_lines") != "20" || r.URL.Query().Get("component_name") != "api" {
+					t.Error("wrong scoped log request")
+				}
+				if err := json.NewEncoder(w).Encode(map[string]any{"historic_urls": urls}); err != nil {
+					t.Error(err)
+				}
+			}))
+			defer api.Close()
+			p := NewDOProvider()
+			if err := p.Initialize(t.Context(), map[string]any{"token": "synthetic-token"}); err != nil {
+				t.Fatal(err)
+			}
+			p.client.BaseURL = mustURL(t, api.URL+"/v2/")
+			var sink captureSink
+			err := p.CaptureLogs(t.Context(), interfaces.LogCaptureRequest{ResourceName: "fixture", ResourceType: "infra.container_service", ProviderID: "exact-app", DeploymentID: "exact-deployment", ComponentName: "api", LogType: "RUN", TailLines: 20}, &sink)
+			callsMu.Lock()
+			defer callsMu.Unlock()
+			if want != nil {
+				if !errors.Is(err, want) || sink.Len() != 0 {
+					t.Fatalf("incomplete/no archive emitted or wrong category: %v", err)
+				}
+				if strings.Contains(err.Error(), "secret") || strings.Contains(err.Error(), logs.URL) || strings.Contains(err.Error(), "sensitive response body") {
+					t.Fatal("log transport leaked URL or body")
+				}
+				if variant == "too-many" && len(calls) != 0 {
+					t.Fatal("over-count archives fetched")
+				}
+				return
+			}
+			if err != nil || sink.String() != "first\nsame\nsame\nsecond\nsame\n" || calls["/first"] != 1 || calls["/second"] != 1 || calls["/third"] != 1 {
+				t.Fatalf("archive order, exact URL dedup, repeated lines, or boundary wrong: %v", err)
+			}
+		})
+	}
+}
+
+func TestHistoricCaptureRefusesAmbiguousContentHeaders(t *testing.T) {
+	zipped := fixtureHistoricGzip(t, []byte("log fixture\n"))
+	for _, tc := range []struct {
+		name            string
+		encoding, media []string
+	}{
+		{"repeated encoding", []string{"gzip", "identity"}, []string{"text/plain"}},
+		{"repeated equal encoding", []string{"gzip", "gzip"}, []string{"text/plain"}},
+		{"multiple coding in one field", []string{"gzip, identity"}, []string{"text/plain"}},
+		{"empty encoding", []string{""}, []string{"text/plain"}},
+		{"repeated media", nil, []string{"application/gzip", "text/plain"}},
+		{"repeated equal media", nil, []string{"application/gzip", "application/gzip"}},
+		{"multiple media in one field", nil, []string{"application/gzip, text/plain"}},
+		{"invalid media", nil, []string{"application/gzip; missing-equals"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				for _, v := range tc.encoding {
+					w.Header().Add("Content-Encoding", v)
+				}
+				for _, v := range tc.media {
+					w.Header().Add("Content-Type", v)
+				}
+				_, _ = w.Write(zipped)
+			}))
+			defer srv.Close()
+			got, _, err := fetchCaptureLogBounded(t.Context(), srv.URL, 4096, 4096)
+			if err == nil || len(got) != 0 {
+				t.Fatal("ambiguous media/coding response admitted")
+			}
+		})
+	}
+	// A comma in an actual quoted parameter is not a second media type.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", `application/gzip; name="fixture,log.gz"`)
+		_, _ = w.Write(zipped)
+	}))
+	defer srv.Close()
+	if got, _, err := fetchCaptureLogBounded(t.Context(), srv.URL, 4096, 4096); err != nil || string(got) != "log fixture\n" {
+		t.Fatalf("valid single media type refused: %v", err)
+	}
+}
+
+func TestHistoricCaptureRedirectProtectsSignedURL(t *testing.T) {
+	var reached, referer atomic.Bool
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reached.Store(true)
+		if r.Header.Get("Referer") != "" {
+			referer.Store(true)
+		}
+		_, _ = w.Write([]byte("redirected log\n"))
+	}))
+	defer target.Close()
+	source := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+	}))
+	defer source.Close()
+	if got, _, err := fetchCaptureLogBounded(t.Context(), source.URL+"?signature=fixture-secret", 4096, 4096); err != nil || string(got) != "redirected log\n" || !reached.Load() || referer.Load() {
+		t.Fatalf("redirect did not preserve bytes or leaked signed referrer: %v", err)
+	}
+	reached.Store(false)
+	secure := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
+	}))
+	defer secure.Close()
+	// Actual trusted TLS loopback connection using the same production
+	// redirect callback. No insecure TLS configuration or global transport.
+	client := secure.Client()
+	client.CheckRedirect = historicCaptureRedirect
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, secure.URL+"?signature=fixture-secret", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := client.Do(req)
+	if response != nil && response.Body != nil {
+		_ = response.Body.Close()
+	}
+	if !errors.Is(err, errHistoricLogFetch) || reached.Load() {
+		t.Fatal("HTTPS signed archive followed insecure downgrade")
+	}
 }
