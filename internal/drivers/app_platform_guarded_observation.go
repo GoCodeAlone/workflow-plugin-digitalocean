@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"net/url"
 	"strings"
+
+	"github.com/digitalocean/godo"
 )
 
 // ConfirmGuardedAppDesiredSpec checks only the exact acknowledged desired
@@ -202,17 +204,97 @@ func guardedDeploymentEvidence(raw json.RawMessage, requireSpec bool) (GuardedAp
 func GuardedAppActiveDeploymentID(appRaw []byte, appID string) (string, error) {
 	env, err := guardedRawObject(appRaw)
 	if err != nil || !guardedExactKeys(env, "app") {
-		return "", errGuardedAppImage
+		return "", GuardedProjectionAppIdentity
 	}
 	app, err := guardedRawObject(env["app"])
-	if err != nil || !guardedExactKeys(app, "id", "active_deployment") || !guardedRawString(app["id"], appID) {
-		return "", errGuardedAppImage
+	if err != nil || !guardedExactKeys(app, "id", "active_deployment") ||
+		!guardedAppUUID.MatchString(appID) || !guardedRawString(app["id"], appID) {
+		return "", GuardedProjectionAppIdentity
+	}
+	if !appImageValuePresent(app["active_deployment"]) {
+		return "", guardedUnavailableActivePointer(app, appID)
 	}
 	active, err := guardedDeploymentEvidence(app["active_deployment"], false)
-	if err != nil || active.Phase != "ACTIVE" {
-		return "", errGuardedAppImage
+	if err != nil {
+		return "", GuardedProjectionAppIdentity
 	}
-	return active.ID, nil
+	switch godo.DeploymentPhase(active.Phase) {
+	case godo.DeploymentPhase_Active:
+		return active.ID, nil
+	case godo.DeploymentPhase_PendingBuild, godo.DeploymentPhase_Building,
+		godo.DeploymentPhase_PendingDeploy, godo.DeploymentPhase_Deploying,
+		godo.DeploymentPhase_Superseded:
+		// A superseded previous active pointer can be stale during handoff.
+		// An unavailable pointer is not proof of progress or a completed update.
+		if _, err := guardedDeploymentLineage(app["active_deployment"], active.ID); err != nil {
+			return "", GuardedProjectionAppIdentity
+		}
+		return "", guardedUnavailableActivePointer(app, appID)
+	default:
+		// Terminal failure, unknown or invalid phase: never mark retryable.
+		return "", GuardedProjectionAppIdentity
+	}
+}
+
+// Validate the complete available app identity/spec and other deployment
+// pointers before distinguishing the absence of an active pointer. No
+// partial observation is returned and the plugin never retries a mutation.
+func guardedUnavailableActivePointer(app rawAppObject, appID string) error {
+	result, err := guardedAppObservationHeader(app, appID)
+	if err != nil {
+		return err
+	}
+	if err := guardedAppOtherDeploymentPointers(app, &result); err != nil {
+		return err
+	}
+	// Unlike the legacy complete census, the retry classification requires
+	// all available pending/in-progress pointers to denote known in-flight
+	// deployments, with no malformed or conflicting optional lineage.
+	type observedPointer struct {
+		deployment GuardedAppDeploymentEvidence
+		lineage    GuardedAppDeploymentLineage
+	}
+	var seen []observedPointer
+	if appImageValuePresent(app["active_deployment"]) {
+		active, err := guardedDeploymentEvidence(app["active_deployment"], false)
+		if err != nil {
+			return GuardedProjectionAppIdentity
+		}
+		lineage, err := guardedDeploymentLineage(app["active_deployment"], active.ID)
+		if err != nil {
+			return GuardedProjectionAppIdentity
+		}
+		seen = append(seen, observedPointer{active, lineage})
+	}
+	for _, slot := range []struct {
+		key        string
+		deployment *GuardedAppDeploymentEvidence
+	}{{"pending_deployment", result.Pending}, {"in_progress_deployment", result.InProgress}} {
+		if slot.deployment == nil {
+			continue
+		}
+		switch godo.DeploymentPhase(slot.deployment.Phase) {
+		case godo.DeploymentPhase_PendingBuild, godo.DeploymentPhase_Building,
+			godo.DeploymentPhase_PendingDeploy, godo.DeploymentPhase_Deploying:
+		default:
+			return GuardedProjectionOtherDeployments
+		}
+		lineage, err := guardedDeploymentLineage(app[slot.key], slot.deployment.ID)
+		if err != nil {
+			return GuardedProjectionOtherDeployments
+		}
+		for _, previous := range seen {
+			if previous.deployment.ID == slot.deployment.ID &&
+				(previous.deployment.Phase != slot.deployment.Phase ||
+					(previous.deployment.SpecSHA256 != "" && slot.deployment.SpecSHA256 != "" && previous.deployment.SpecSHA256 != slot.deployment.SpecSHA256) ||
+					(previous.lineage.PreviousDeploymentID != "" && lineage.PreviousDeploymentID != "" && previous.lineage.PreviousDeploymentID != lineage.PreviousDeploymentID) ||
+					(previous.lineage.PhaseLastUpdatedAt != nil && lineage.PhaseLastUpdatedAt != nil && !previous.lineage.PhaseLastUpdatedAt.Equal(*lineage.PhaseLastUpdatedAt))) {
+				return GuardedProjectionOtherDeployments
+			}
+		}
+		seen = append(seen, observedPointer{*slot.deployment, lineage})
+	}
+	return GuardedProjectionActivePointerUnavailable
 }
 
 // GuardedAppProjectionError carries only a closed, nonsecret evidence stage.
@@ -220,16 +302,58 @@ func GuardedAppActiveDeploymentID(appRaw []byte, appID string) (string, error) {
 type GuardedAppProjectionError string
 
 const (
-	GuardedProjectionAppIdentity      GuardedAppProjectionError = "app_identity"
-	GuardedProjectionDesiredSpec      GuardedAppProjectionError = "desired_spec"
-	GuardedProjectionActiveDeployment GuardedAppProjectionError = "active_deployment"
-	GuardedProjectionOtherDeployments GuardedAppProjectionError = "other_deployments"
-	GuardedProjectionHealth           GuardedAppProjectionError = "health_shape"
-	GuardedProjectionInstances        GuardedAppProjectionError = "instances_shape"
+	GuardedProjectionAppIdentity              GuardedAppProjectionError = "app_identity"
+	GuardedProjectionActivePointerUnavailable GuardedAppProjectionError = "active_pointer_unavailable"
+	GuardedProjectionDesiredSpec              GuardedAppProjectionError = "desired_spec"
+	GuardedProjectionActiveDeployment         GuardedAppProjectionError = "active_deployment"
+	GuardedProjectionOtherDeployments         GuardedAppProjectionError = "other_deployments"
+	GuardedProjectionHealth                   GuardedAppProjectionError = "health_shape"
+	GuardedProjectionInstances                GuardedAppProjectionError = "instances_shape"
+	GuardedProjectionReconciliation           GuardedAppProjectionError = "reconciliation_unproved"
 )
 
 func (e GuardedAppProjectionError) Error() string { return errGuardedAppImage.Error() }
 func (e GuardedAppProjectionError) Unwrap() error { return errGuardedAppImage }
+
+func guardedAppObservationHeader(app rawAppObject, appID string) (GuardedAppObservation, error) {
+	if !guardedExactKeys(app, "region", "default_ingress", "spec", "pending_deployment", "in_progress_deployment") {
+		return GuardedAppObservation{}, GuardedProjectionAppIdentity
+	}
+	region, err := guardedRawObject(app["region"])
+	if err != nil || !guardedExactKeys(region, "slug") {
+		return GuardedAppObservation{}, GuardedProjectionAppIdentity
+	}
+	result := GuardedAppObservation{Version: "digitalocean.guarded-app-observation.v1", AppID: appID}
+	if json.Unmarshal(region["slug"], &result.Region) != nil || !guardedEvidenceToken(result.Region) ||
+		json.Unmarshal(app["default_ingress"], &result.DefaultIngress) != nil || result.DefaultIngress == "" || len(result.DefaultIngress) > 512 || !guardedIngress(result.DefaultIngress) {
+		return GuardedAppObservation{}, GuardedProjectionAppIdentity
+	}
+	result.DesiredSpecSHA256, err = guardedAppHash(app["spec"])
+	if err != nil {
+		return GuardedAppObservation{}, GuardedProjectionDesiredSpec
+	}
+	result.DesiredComponents, err = guardedComponentEvidence(app["spec"])
+	if err != nil {
+		return GuardedAppObservation{}, GuardedProjectionDesiredSpec
+	}
+	return result, nil
+}
+
+func guardedAppOtherDeploymentPointers(app rawAppObject, result *GuardedAppObservation) error {
+	for _, slot := range []struct {
+		key string
+		out **GuardedAppDeploymentEvidence
+	}{{"pending_deployment", &result.Pending}, {"in_progress_deployment", &result.InProgress}} {
+		if appImageValuePresent(app[slot.key]) {
+			d, err := guardedDeploymentEvidence(app[slot.key], false)
+			if err != nil {
+				return GuardedProjectionOtherDeployments
+			}
+			*slot.out = &d
+		}
+	}
+	return nil
+}
 
 // ProjectGuardedAppObservation requires separately read active (and optional
 // historical) deployment objects, plus explicit health and instance arrays.
@@ -240,30 +364,13 @@ func ProjectGuardedAppObservation(appRaw, activeRaw, selectedRaw, healthRaw, ins
 	refuse := func() (GuardedAppObservation, error) { return GuardedAppObservation{}, stage }
 	activeID, err := GuardedAppActiveDeploymentID(appRaw, appID)
 	if err != nil {
-		return refuse()
+		return GuardedAppObservation{}, err
 	}
 	env, _ := guardedRawObject(appRaw)
 	app, _ := guardedRawObject(env["app"])
-	if !guardedExactKeys(app, "region", "default_ingress", "spec", "pending_deployment", "in_progress_deployment") {
-		return refuse()
-	}
-	region, err := guardedRawObject(app["region"])
-	if err != nil || !guardedExactKeys(region, "slug") {
-		return refuse()
-	}
-	result := GuardedAppObservation{Version: "digitalocean.guarded-app-observation.v1", AppID: appID}
-	if json.Unmarshal(region["slug"], &result.Region) != nil || !guardedEvidenceToken(result.Region) ||
-		json.Unmarshal(app["default_ingress"], &result.DefaultIngress) != nil || result.DefaultIngress == "" || len(result.DefaultIngress) > 512 || !guardedIngress(result.DefaultIngress) {
-		return refuse()
-	}
-	stage = GuardedProjectionDesiredSpec
-	result.DesiredSpecSHA256, err = guardedAppHash(app["spec"])
+	result, err := guardedAppObservationHeader(app, appID)
 	if err != nil {
-		return refuse()
-	}
-	result.DesiredComponents, err = guardedComponentEvidence(app["spec"])
-	if err != nil {
-		return refuse()
+		return GuardedAppObservation{}, err
 	}
 	readDeployment := func(raw []byte, id string) (GuardedAppDeploymentEvidence, error) {
 		e, err := guardedRawObject(raw)
@@ -286,17 +393,8 @@ func ProjectGuardedAppObservation(appRaw, activeRaw, selectedRaw, healthRaw, ins
 		return refuse()
 	}
 	stage = GuardedProjectionOtherDeployments
-	for _, slot := range []struct {
-		key string
-		out **GuardedAppDeploymentEvidence
-	}{{"pending_deployment", &result.Pending}, {"in_progress_deployment", &result.InProgress}} {
-		if appImageValuePresent(app[slot.key]) {
-			d, err := guardedDeploymentEvidence(app[slot.key], false)
-			if err != nil {
-				return refuse()
-			}
-			*slot.out = &d
-		}
+	if err := guardedAppOtherDeploymentPointers(app, &result); err != nil {
+		return refuse()
 	}
 	if selectedID != "" {
 		selected, err := readDeployment(selectedRaw, selectedID)
