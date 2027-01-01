@@ -16,6 +16,7 @@ import (
 	"github.com/GoCodeAlone/workflow/module"
 	"github.com/GoCodeAlone/workflow/platform"
 	"github.com/digitalocean/godo"
+	"github.com/gorilla/websocket"
 	"golang.org/x/oauth2"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -39,6 +40,10 @@ type DOProvider struct {
 	client  *godo.Client
 	region  string
 	drivers map[string]interfaces.ResourceDriver
+
+	// Private transport seam for in-package verified local WSS fixtures only.
+	// Production uses the owner default TLS dialer, never caller config.
+	liveLogDialer *websocket.Dialer
 
 	// bootstrapClientFactory is used by BootstrapStateBackend to build the S3
 	// client. Nil means use the default newSpacesS3Client. Tests inject a fake.

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -131,14 +132,14 @@ func TestFetchCaptureLogContentDoesNotLeakSignedURLOnFailure(t *testing.T) {
 
 func TestStreamCaptureLiveURLStreamsMessage(t *testing.T) {
 	upgrader := websocket.Upgrader{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			t.Errorf("upgrade: %v", err)
 			return
 		}
 		defer conn.Close()
-		if err := conn.WriteMessage(websocket.TextMessage, []byte("live line\n")); err != nil {
+		if err := conn.WriteMessage(websocket.TextMessage, fixtureLiveLogFrame("live line\n")); err != nil {
 			t.Errorf("write websocket message: %v", err)
 		}
 		if err := conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "")); err != nil {
@@ -148,7 +149,7 @@ func TestStreamCaptureLiveURLStreamsMessage(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	var sink captureSink
-	err := streamCaptureLiveURL(context.Background(), wsURL(srv.URL), &sink)
+	err := streamCaptureLiveURLWithDialer(context.Background(), srv.URL, &sink, maxLogCaptureBytes, false, fixtureLiveLogDialer(srv))
 	if err != nil {
 		t.Fatalf("streamCaptureLiveURL: %v", err)
 	}
@@ -159,14 +160,14 @@ func TestStreamCaptureLiveURLStreamsMessage(t *testing.T) {
 
 func TestStreamCaptureLiveURLReturnsAbnormalCloseForUnboundedCapture(t *testing.T) {
 	upgrader := websocket.Upgrader{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			t.Errorf("upgrade: %v", err)
 			return
 		}
 		defer conn.Close()
-		if err := conn.WriteMessage(websocket.TextMessage, []byte("live before close\n")); err != nil {
+		if err := conn.WriteMessage(websocket.TextMessage, fixtureLiveLogFrame("live before close\n")); err != nil {
 			t.Errorf("write websocket message: %v", err)
 		}
 		_ = conn.UnderlyingConn().Close()
@@ -174,7 +175,7 @@ func TestStreamCaptureLiveURLReturnsAbnormalCloseForUnboundedCapture(t *testing.
 	t.Cleanup(srv.Close)
 
 	var sink captureSink
-	err := streamCaptureLiveURL(context.Background(), wsURL(srv.URL), &sink)
+	err := streamCaptureLiveURLWithDialer(context.Background(), srv.URL, &sink, maxLogCaptureBytes, false, fixtureLiveLogDialer(srv))
 	if err == nil {
 		t.Fatal("expected abnormal close error for unbounded live capture")
 	}
@@ -188,14 +189,14 @@ func TestStreamCaptureLiveURLReturnsAbnormalCloseForUnboundedCapture(t *testing.
 
 func TestDOProviderCaptureLogsTreatsBoundedAbnormalCloseAfterDataAsSuccess(t *testing.T) {
 	upgrader := websocket.Upgrader{}
-	liveSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	liveSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			t.Errorf("upgrade: %v", err)
 			return
 		}
 		defer conn.Close()
-		if err := conn.WriteMessage(websocket.TextMessage, []byte("bounded live before close\n")); err != nil {
+		if err := conn.WriteMessage(websocket.TextMessage, fixtureLiveLogFrame("bounded live before close\n")); err != nil {
 			t.Errorf("write websocket message: %v", err)
 		}
 		_ = conn.UnderlyingConn().Close()
@@ -219,6 +220,7 @@ func TestDOProviderCaptureLogsTreatsBoundedAbnormalCloseAfterDataAsSuccess(t *te
 		t.Fatal(err)
 	}
 	p.client.BaseURL = mustURL(t, apiSrv.URL+"/v2/")
+	p.liveLogDialer = fixtureLiveLogDialer(liveSrv)
 
 	var sink captureSink
 	err := p.CaptureLogs(context.Background(), interfaces.LogCaptureRequest{
@@ -236,16 +238,16 @@ func TestDOProviderCaptureLogsTreatsBoundedAbnormalCloseAfterDataAsSuccess(t *te
 	}
 }
 
-func TestDOProviderCaptureLogsNormalizesHTTPLiveURL(t *testing.T) {
+func TestDOProviderCaptureLogsNormalizesHTTPSLiveURL(t *testing.T) {
 	upgrader := websocket.Upgrader{}
-	liveSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	liveSrv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			t.Errorf("upgrade: %v", err)
 			return
 		}
 		defer conn.Close()
-		if err := conn.WriteMessage(websocket.TextMessage, []byte("live via http url\n")); err != nil {
+		if err := conn.WriteMessage(websocket.TextMessage, fixtureLiveLogFrame("live via https url\n")); err != nil {
 			t.Errorf("write websocket message: %v", err)
 		}
 		if err := conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, "")); err != nil {
@@ -271,6 +273,7 @@ func TestDOProviderCaptureLogsNormalizesHTTPLiveURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.client.BaseURL = mustURL(t, apiSrv.URL+"/v2/")
+	p.liveLogDialer = fixtureLiveLogDialer(liveSrv)
 
 	var sink captureSink
 	err := p.CaptureLogs(context.Background(), interfaces.LogCaptureRequest{
@@ -282,26 +285,26 @@ func TestDOProviderCaptureLogsNormalizesHTTPLiveURL(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CaptureLogs: %v", err)
 	}
-	if got := sink.String(); got != "live via http url\n" {
+	if got := sink.String(); got != "live via https url\n" {
 		t.Fatalf("captured live logs = %q", got)
 	}
 }
 
 func TestStreamCaptureLiveURLRejectsOversizedMessage(t *testing.T) {
 	upgrader := websocket.Upgrader{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			t.Errorf("upgrade: %v", err)
 			return
 		}
 		defer conn.Close()
-		_ = conn.WriteMessage(websocket.TextMessage, bytes.Repeat([]byte("x"), 64))
+		_ = conn.WriteMessage(websocket.TextMessage, fixtureLiveLogFrame(string(bytes.Repeat([]byte("x"), 64))))
 	}))
 	t.Cleanup(srv.Close)
 
 	var sink captureSink
-	err := streamCaptureLiveURLWithLimit(context.Background(), wsURL(srv.URL), &sink, 8, false)
+	err := streamCaptureLiveURLWithDialer(context.Background(), srv.URL, &sink, 8, false, fixtureLiveLogDialer(srv))
 	if err == nil {
 		t.Fatal("expected oversized live log frame error")
 	}
@@ -313,25 +316,41 @@ func TestStreamCaptureLiveURLRejectsOversizedMessage(t *testing.T) {
 	}
 }
 
+type cancelOnFirstLiveChunk struct {
+	captureSink
+	cancel context.CancelFunc
+}
+
+func (s *cancelOnFirstLiveChunk) WriteLogChunk(chunk interfaces.LogChunk) error {
+	err := s.captureSink.WriteLogChunk(chunk)
+	s.cancel()
+	return err
+}
+
 func TestStreamCaptureLiveURLExitsOnContextCancel(t *testing.T) {
 	upgrader := websocket.Upgrader{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		conn, err := upgrader.Upgrade(w, r, nil)
 		if err != nil {
 			t.Errorf("upgrade: %v", err)
 			return
 		}
 		defer conn.Close()
-		<-r.Context().Done()
+		if err := conn.WriteMessage(websocket.TextMessage, []byte(`{"data":"ready"}`)); err != nil {
+			return
+		}
+		_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+		_, _, _ = conn.ReadMessage()
 	}))
 	t.Cleanup(srv.Close)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	sink := &cancelOnFirstLiveChunk{cancel: cancel}
 
-	err := streamCaptureLiveURL(ctx, wsURL(srv.URL), &captureSink{})
-	if err != nil {
-		t.Fatalf("streamCaptureLiveURL: %v", err)
+	err := streamCaptureLiveURLWithDialer(ctx, srv.URL, sink, maxLogCaptureBytes, false, fixtureLiveLogDialer(srv))
+	if err != nil || ctx.Err() != context.Canceled || sink.String() != "ready" {
+		t.Fatal("ready live connection did not terminate cleanly on caller cancellation")
 	}
 }
 
@@ -623,4 +642,17 @@ func TestHistoricCaptureRedirectProtectsSignedURL(t *testing.T) {
 	if !errors.Is(err, errHistoricLogFetch) || reached.Load() {
 		t.Fatal("HTTPS signed archive followed insecure downgrade")
 	}
+}
+
+func fixtureLiveLogDialer(server *httptest.Server) *websocket.Dialer {
+	d := newLiveLogDialer()
+	roots := x509.NewCertPool()
+	roots.AddCert(server.Certificate())
+	d.TLSClientConfig.RootCAs = roots
+	return d
+}
+
+func fixtureLiveLogFrame(s string) []byte {
+	raw, _ := json.Marshal(map[string]string{"data": s})
+	return raw
 }

@@ -4,14 +4,18 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/GoCodeAlone/workflow-plugin-digitalocean/internal/steps"
 	"github.com/GoCodeAlone/workflow/interfaces"
@@ -24,12 +28,51 @@ const maxHistoricLogURLs = 64
 const historicLogCaptureTimeout = 60 * time.Second
 
 var (
-	errHistoricLogsUnavailable = errors.New("digitalocean CaptureLogs: historic logs unavailable")
-	errHistoricLogsEmpty       = errors.New("digitalocean CaptureLogs: historic logs empty")
-	errHistoricLogsPartial     = errors.New("digitalocean CaptureLogs: historic log capture incomplete")
-	errHistoricLogsLimit       = errors.New("digitalocean CaptureLogs: historic log limit exceeded")
-	errHistoricLogFetch        = errors.New("digitalocean CaptureLogs: fetch historic logs <redacted-url> failed")
+	errHistoricLogsUnavailable      = errors.New("digitalocean CaptureLogs: historic logs unavailable")
+	errHistoricLogsEmpty            = errors.New("digitalocean CaptureLogs: historic logs empty")
+	errHistoricLogsPartial          = errors.New("digitalocean CaptureLogs: historic log capture incomplete")
+	errHistoricLogsLimit            = errors.New("digitalocean CaptureLogs: historic log limit exceeded")
+	errHistoricLogFetch             = errors.New("digitalocean CaptureLogs: fetch historic logs <redacted-url> failed")
+	errCaptureProviderUninitialized = errors.New("digitalocean CaptureLogs: provider not initialized")
+	errCaptureResourceRequired      = errors.New("digitalocean CaptureLogs: resource_name is required")
+	errCaptureUnsupportedResource   = errors.New("digitalocean CaptureLogs: unsupported resource_type")
+	errCaptureUnsupportedLogType    = errors.New("digitalocean CaptureLogs: unsupported log_type")
+	errCaptureAppNotFound           = errors.New("digitalocean CaptureLogs: app not found")
+	errHistoricLogsLiveOnly         = errors.New("digitalocean CaptureLogs: historic logs unavailable; live URL advertised")
+	errLiveLogsUnavailable          = errors.New("digitalocean CaptureLogs: live logs unavailable")
+	errLiveLogsEmpty                = errors.New("digitalocean CaptureLogs: no live log bytes observed")
+	errLiveLogLimit                 = errors.New("digitalocean CaptureLogs: read live logs: limit exceeded")
+	errCaptureMetadataInvalid       = errors.New("digitalocean CaptureLogs: log metadata incomplete")
+	errLiveLogFrame                 = errors.New("digitalocean CaptureLogs: live log frame incomplete")
+	errLiveLogConnect               = errors.New("digitalocean CaptureLogs: connect live logs failed")
+	errLiveLogRead                  = errors.New("digitalocean CaptureLogs: read live logs failed")
+	errLiveLogURL                   = errors.New("digitalocean CaptureLogs: invalid live log URL")
 )
+
+// Keep only an observed numeric SDK status. Never retain the SDK error's
+// request URL, response body, request identifier or provider message.
+type captureMetadataError struct{ status int }
+
+func (e *captureMetadataError) Error() string { return "digitalocean CaptureLogs: GetLogs failed" }
+
+func captureMetadataFailure(err error) error {
+	if errors.Is(err, context.Canceled) {
+		return context.Canceled
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return context.DeadlineExceeded
+	}
+	var api *godo.ErrorResponse
+	if errors.As(err, &api) && api != nil && api.Response != nil {
+		return &captureMetadataError{status: api.Response.StatusCode}
+	}
+	var syntax *json.SyntaxError
+	var typ *json.UnmarshalTypeError
+	if errors.As(err, &syntax) || errors.As(err, &typ) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return errCaptureMetadataInvalid
+	}
+	return &captureMetadataError{}
+}
 
 func (p *DOProvider) CaptureLogs(ctx context.Context, req interfaces.LogCaptureRequest, sink interfaces.LogCaptureSink) error {
 	if sink == nil {
@@ -37,8 +80,9 @@ func (p *DOProvider) CaptureLogs(ctx context.Context, req interfaces.LogCaptureR
 	}
 	client := p.AppsLogClient()
 	if client == nil {
-		return fmt.Errorf("digitalocean CaptureLogs: provider not initialized")
+		return errCaptureProviderUninitialized
 	}
+	parent := ctx
 	boundedFollow := req.Follow && req.DurationSeconds > 0
 	if boundedFollow {
 		var cancel context.CancelFunc
@@ -46,22 +90,22 @@ func (p *DOProvider) CaptureLogs(ctx context.Context, req interfaces.LogCaptureR
 		defer cancel()
 	}
 	if req.ResourceName == "" {
-		return fmt.Errorf("digitalocean CaptureLogs: resource_name is required")
+		return errCaptureResourceRequired
 	}
 	if req.ResourceType != "" && req.ResourceType != "infra.container_service" {
-		return fmt.Errorf("digitalocean CaptureLogs: unsupported resource_type %q", req.ResourceType)
+		return errCaptureUnsupportedResource
+	}
+	logType, err := parseCaptureLogType(req.LogType)
+	if err != nil {
+		return err
 	}
 	appID := req.ProviderID
 	if appID == "" {
 		var err error
 		appID, err = resolveLogCaptureAppID(ctx, client, req.ResourceName)
 		if err != nil {
-			return fmt.Errorf("digitalocean CaptureLogs: %w", err)
+			return err
 		}
-	}
-	logType, err := parseCaptureLogType(req.LogType)
-	if err != nil {
-		return err
 	}
 	tailLines := req.TailLines
 	if tailLines <= 0 {
@@ -69,14 +113,21 @@ func (p *DOProvider) CaptureLogs(ctx context.Context, req interfaces.LogCaptureR
 	}
 	appLogs, _, err := client.GetLogs(ctx, appID, req.DeploymentID, req.ComponentName, logType, req.Follow, tailLines)
 	if err != nil {
-		return errors.New("digitalocean CaptureLogs: GetLogs failed")
+		return captureMetadataFailure(err)
 	}
-	if appLogs == nil || (!req.Follow && len(appLogs.HistoricURLs) == 0) {
+	if appLogs == nil {
+		return errCaptureMetadataInvalid
+	}
+	if !req.Follow && len(appLogs.HistoricURLs) == 0 {
+		if appLogs.LiveURL != "" {
+			return errHistoricLogsLiveOnly
+		}
 		return errHistoricLogsUnavailable
 	}
 	if req.Follow && appLogs.LiveURL == "" {
-		return errors.New("digitalocean CaptureLogs: live logs unavailable")
+		return errLiveLogsUnavailable
 	}
+	sawHistoric := false
 	if len(appLogs.HistoricURLs) != 0 {
 		data, err := captureHistoricLogs(ctx, appLogs.HistoricURLs, tailLines)
 		// A follow-only stream can legitimately have no archived data.
@@ -88,10 +139,18 @@ func (p *DOProvider) CaptureLogs(ctx context.Context, req interfaces.LogCaptureR
 			if err := sink.WriteLogChunk(interfaces.LogChunk{Data: data, Source: "historic"}); err != nil {
 				return err
 			}
+			sawHistoric = true
 		}
 	}
 	if req.Follow {
-		return streamCaptureLiveURLWithLimit(ctx, appLogs.LiveURL, sink, maxLogCaptureBytes, boundedFollow)
+		err := streamCaptureLiveURLWithDialer(ctx, appLogs.LiveURL, sink, maxLogCaptureBytes, boundedFollow, p.liveLogDialer)
+		if parent.Err() != nil {
+			return parent.Err()
+		}
+		if sawHistoric && errors.Is(err, errLiveLogsEmpty) {
+			return nil
+		}
+		return err
 	}
 	return nil
 }
@@ -101,7 +160,7 @@ func resolveLogCaptureAppID(ctx context.Context, client steps.IaCLogsClient, app
 	for page := 1; ; page++ {
 		apps, _, err := client.List(ctx, &godo.ListOptions{Page: page, PerPage: perPage})
 		if err != nil {
-			return "", err
+			return "", captureMetadataFailure(err)
 		}
 		for _, app := range apps {
 			if app.Spec != nil && app.Spec.Name == appName {
@@ -112,7 +171,7 @@ func resolveLogCaptureAppID(ctx context.Context, client steps.IaCLogsClient, app
 			break
 		}
 	}
-	return "", fmt.Errorf("app %q not found in DigitalOcean App Platform", appName)
+	return "", errCaptureAppNotFound
 }
 
 func parseCaptureLogType(s string) (godo.AppLogType, error) {
@@ -126,7 +185,7 @@ func parseCaptureLogType(s string) (godo.AppLogType, error) {
 	case "RUN_RESTARTED":
 		return godo.AppLogTypeRunRestarted, nil
 	default:
-		return "", fmt.Errorf("digitalocean CaptureLogs: unsupported log_type %q", s)
+		return "", errCaptureUnsupportedLogType
 	}
 }
 
@@ -154,6 +213,9 @@ func captureHistoricLogs(ctx context.Context, urls []string, tailLines int) ([]b
 		seen[rawURL] = true
 		data, wire, err := fetchCaptureLogBounded(work, rawURL, wireLeft, decodedLeft)
 		if err != nil {
+			if work.Err() != nil {
+				return nil, work.Err()
+			}
 			if errors.Is(err, errHistoricLogsLimit) {
 				return nil, errHistoricLogsLimit
 			}
@@ -318,19 +380,44 @@ func streamCaptureLiveURL(ctx context.Context, liveURL string, sink interfaces.L
 }
 
 func streamCaptureLiveURLWithLimit(ctx context.Context, liveURL string, sink interfaces.LogCaptureSink, readLimit int64, allowAbnormalCloseAfterData bool) error {
+	return streamCaptureLiveURLWithDialer(ctx, liveURL, sink, readLimit, allowAbnormalCloseAfterData, nil)
+}
+
+// The production dialer is isolated from ambient proxies and global
+// mutable dialing options. Only package tests supply their owned root.
+func newLiveLogDialer() *websocket.Dialer {
+	return &websocket.Dialer{
+		HandshakeTimeout: 30 * time.Second,
+		NetDialContext:   (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+		TLSClientConfig:  &tls.Config{MinVersion: tls.VersionTLS12},
+	}
+}
+
+func streamCaptureLiveURLWithDialer(ctx context.Context, liveURL string, sink interfaces.LogCaptureSink, readLimit int64, allowAbnormalCloseAfterData bool, dialer *websocket.Dialer) error {
 	liveURL, err := normalizeCaptureLiveURL(liveURL)
 	if err != nil {
 		return err
 	}
-	conn, _, err := websocket.DefaultDialer.DialContext(ctx, liveURL, nil)
+	if dialer == nil {
+		dialer = newLiveLogDialer()
+	}
+	conn, resp, err := dialer.DialContext(ctx, liveURL, nil)
 	if err != nil {
-		return fmt.Errorf("digitalocean CaptureLogs: connect live logs: %s", redactCaptureURLError(err))
+		if resp != nil && resp.Body != nil {
+			_ = resp.Body.Close()
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return errLiveLogConnect
 	}
 	if readLimit > 0 {
 		conn.SetReadLimit(readLimit)
 	}
 	done := make(chan struct{})
+	stopped := make(chan struct{})
 	go func() {
+		defer close(stopped)
 		select {
 		case <-ctx.Done():
 			_ = conn.Close()
@@ -340,21 +427,42 @@ func streamCaptureLiveURLWithLimit(ctx context.Context, liveURL string, sink int
 	defer func() {
 		close(done)
 		_ = conn.Close()
+		<-stopped
 	}()
 	sawChunk := false
+	remaining := readLimit
 	for {
 		_, data, err := conn.ReadMessage()
 		if err != nil {
 			if ctx.Err() != nil {
+				if allowAbnormalCloseAfterData && !sawChunk {
+					return errLiveLogsEmpty
+				}
 				return nil
 			}
+			if errors.Is(err, websocket.ErrReadLimit) {
+				return errLiveLogLimit
+			}
 			if websocket.IsCloseError(err, websocket.CloseNormalClosure, websocket.CloseGoingAway) {
+				if allowAbnormalCloseAfterData && !sawChunk {
+					return errLiveLogsEmpty
+				}
 				return nil
 			}
 			if allowAbnormalCloseAfterData && sawChunk && websocket.IsCloseError(err, websocket.CloseAbnormalClosure) {
 				return nil
 			}
-			return fmt.Errorf("digitalocean CaptureLogs: read live logs: %s", redactCaptureURLError(err))
+			return fmt.Errorf("%w: %s", errLiveLogRead, safeLiveCloseCode(err))
+		}
+		if readLimit > 0 {
+			if int64(len(data)) > remaining {
+				return errLiveLogLimit
+			}
+			remaining -= int64(len(data))
+		}
+		data, err = decodeLiveLogFrame(data)
+		if err != nil {
+			return err
 		}
 		if len(data) == 0 {
 			continue
@@ -366,34 +474,80 @@ func streamCaptureLiveURLWithLimit(ctx context.Context, liveURL string, sink int
 	}
 }
 
+// DigitalOcean's own doctl App logs listener consumes the JSON data
+// member of each WebSocket message, not the raw JSON wrapper. Preserve its
+// exact log bytes; unknown fields are never emitted. A missing/null/wrong
+// data field, duplicate key, malformed/trailing frame is not evidence.
+func decodeLiveLogFrame(frame []byte) ([]byte, error) {
+	if !utf8.Valid(frame) {
+		return nil, errLiveLogFrame
+	}
+	dec := json.NewDecoder(bytes.NewReader(frame))
+	start, err := dec.Token()
+	if err != nil || start != json.Delim('{') {
+		return nil, errLiveLogFrame
+	}
+	seen := map[string]bool{}
+	var data *string
+	for dec.More() {
+		key, err := dec.Token()
+		name, ok := key.(string)
+		if err != nil || !ok || seen[name] || (strings.EqualFold(name, "data") && name != "data") {
+			return nil, errLiveLogFrame
+		}
+		seen[name] = true
+		if name == "data" {
+			if dec.Decode(&data) != nil || data == nil {
+				return nil, errLiveLogFrame
+			}
+		} else {
+			var opaque json.RawMessage
+			if dec.Decode(&opaque) != nil {
+				return nil, errLiveLogFrame
+			}
+		}
+	}
+	end, err := dec.Token()
+	if err != nil || end != json.Delim('}') || data == nil {
+		return nil, errLiveLogFrame
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, errLiveLogFrame
+	}
+	return []byte(*data), nil
+}
+
 func normalizeCaptureLiveURL(rawURL string) (string, error) {
 	u, err := url.Parse(rawURL)
-	if err != nil || u.Host == "" {
-		return "", fmt.Errorf("digitalocean CaptureLogs: invalid live log URL")
+	if err != nil || u.Host == "" || u.User != nil || u.Fragment != "" || strings.Contains(rawURL, "#") {
+		return "", errLiveLogURL
+	}
+	query, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return "", errLiveLogURL
+	}
+	if tokens, present := query["token"]; present && (len(tokens) != 1 || tokens[0] == "") {
+		return "", errLiveLogURL
 	}
 	switch u.Scheme {
-	case "ws", "wss":
-		return u.String(), nil
-	case "http":
-		u.Scheme = "ws"
+	case "wss":
 		return u.String(), nil
 	case "https":
 		u.Scheme = "wss"
 		return u.String(), nil
 	default:
-		return "", fmt.Errorf("digitalocean CaptureLogs: unsupported live log URL scheme %q", u.Scheme)
+		return "", errLiveLogURL
 	}
 }
 
-func redactCaptureURLError(err error) string {
-	if err == nil {
-		return ""
+// WebSocket close text is supplied by the peer. Keep only its bounded
+// numeric close code for ordinary Go callers, not arbitrary text or URL.
+func safeLiveCloseCode(err error) string {
+	var closeErr *websocket.CloseError
+	if errors.As(err, &closeErr) && closeErr != nil && closeErr.Code >= 1000 && closeErr.Code <= 4999 {
+		return fmt.Sprintf("close %d", closeErr.Code)
 	}
-	var ue *url.Error
-	if errors.As(err, &ue) {
-		return fmt.Sprintf("%s <redacted-url>: %v", ue.Op, ue.Err)
-	}
-	return err.Error()
+	return "transport error"
 }
 
 func tailCaptureString(s string, n int) string {
